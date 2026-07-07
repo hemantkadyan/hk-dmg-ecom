@@ -30,12 +30,14 @@ class CategoryServiceImplTest {
 
     @Mock
     private CategoryRepository categoryRepository;
+    @Mock
+    private ProductRepository productRepository;
 
     private CategoryServiceImpl categoryService;
 
     @BeforeEach
     void setUp() {
-        categoryService = new CategoryServiceImpl(categoryRepository);
+        categoryService = new CategoryServiceImpl(categoryRepository, productRepository);
     }
 
     private Category category(Long id, String name, Category parent) {
@@ -188,6 +190,7 @@ class CategoryServiceImplTest {
     void deleteRemovesLeafCategory() {
         when(categoryRepository.existsById(1L)).thenReturn(true);
         when(categoryRepository.existsByParentId(1L)).thenReturn(false);
+        when(productRepository.existsByCategoryId(1L)).thenReturn(false);
 
         categoryService.delete(1L);
 
@@ -206,6 +209,16 @@ class CategoryServiceImplTest {
     void deleteRejectsCategoryWithChildren() {
         when(categoryRepository.existsById(1L)).thenReturn(true);
         when(categoryRepository.existsByParentId(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> categoryService.delete(1L))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void deleteRejectsCategoryWithProducts() {
+        when(categoryRepository.existsById(1L)).thenReturn(true);
+        when(categoryRepository.existsByParentId(1L)).thenReturn(false);
+        when(productRepository.existsByCategoryId(1L)).thenReturn(true);
 
         assertThatThrownBy(() -> categoryService.delete(1L))
                 .isInstanceOf(ConflictException.class);
@@ -260,5 +273,27 @@ class CategoryServiceImplTest {
         assertThat(phonesNode.children().get(0).id()).isEqualTo(3L);
         CategoryTreeNode clothingNode = tree.stream().filter(n -> n.id().equals(4L)).findFirst().orElseThrow();
         assertThat(clothingNode.children()).isEmpty();
+    }
+
+    @Test
+    void categoryAndDescendantIdsIncludesSelfAndAllNestedChildren() {
+        Category electronics = category(1L, "Electronics", null);
+        Category phones = category(2L, "Phones", electronics);
+        Category smartphones = category(3L, "Smartphones", phones);
+        Category clothing = category(4L, "Clothing", null);
+        when(categoryRepository.existsById(1L)).thenReturn(true);
+        when(categoryRepository.findAll()).thenReturn(List.of(electronics, phones, smartphones, clothing));
+
+        List<Long> ids = categoryService.categoryAndDescendantIds(1L);
+
+        assertThat(ids).containsExactlyInAnyOrder(1L, 2L, 3L);
+    }
+
+    @Test
+    void categoryAndDescendantIdsRejectsUnknownCategory() {
+        when(categoryRepository.existsById(99L)).thenReturn(false);
+
+        assertThatThrownBy(() -> categoryService.categoryAndDescendantIds(99L))
+                .isInstanceOf(NotFoundException.class);
     }
 }

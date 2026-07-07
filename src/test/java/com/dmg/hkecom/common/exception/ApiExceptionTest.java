@@ -40,4 +40,13 @@ class ApiExceptionTest {
         assertThat(ex.getCode()).isEqualTo("BUSINESS_RULE_VIOLATION");
         assertThat(ex.getMessage()).isEqualTo("rule violated");
     }
+
+    @Test
+    void badRequestExceptionCarriesStatusAndCode() {
+        BadRequestException ex = new BadRequestException("bad input");
+
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(ex.getCode()).isEqualTo("BAD_REQUEST");
+        assertThat(ex.getMessage()).isEqualTo("bad input");
+    }
 }

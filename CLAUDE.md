@@ -44,11 +44,11 @@ the living scope contract and implementation tracker for the assignment.
   (per-item/qty) returns allowed.
 
 ### Product Catalog Module
-- [ ] `[R]` Multi-category product catalog with browse endpoints
+- [x] `[R]` Multi-category product catalog with browse endpoints
 - [x] `[A]` Category hierarchy (parent → child)
-- [ ] `[A]` Admin CRUD for products and categories
-- [ ] `[A]` Search/filter (name, category incl. subcategories, price range) + sort + pagination
-- [ ] `[A]` Product soft-delete / active flag (historical orders keep references)
+- [x] `[A]` Admin CRUD for products and categories
+- [x] `[A]` Search/filter (name, category incl. subcategories, price range) + sort + pagination
+- [x] `[A]` Product soft-delete / active flag (historical orders keep references)
 - [ ] `[A]` SKU per product; availability derived live from cross-warehouse inventory
 
 ### Cart Module

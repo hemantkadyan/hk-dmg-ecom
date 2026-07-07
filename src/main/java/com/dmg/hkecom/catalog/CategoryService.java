@@ -21,4 +21,6 @@ public interface CategoryService {
     Page<CategoryResponse> list(Pageable pageable);
 
     List<CategoryTreeNode> tree();
+
+    List<Long> categoryAndDescendantIds(Long categoryId);
 }

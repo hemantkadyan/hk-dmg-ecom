@@ -12,7 +12,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +24,7 @@ import java.util.Map;
 class CategoryServiceImpl implements CategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final ProductRepository productRepository;
 
     @Override
     @Transactional
@@ -61,6 +64,9 @@ class CategoryServiceImpl implements CategoryService {
         if (categoryRepository.existsByParentId(id)) {
             throw new ConflictException("Category has subcategories and cannot be deleted");
         }
+        if (productRepository.existsByCategoryId(id)) {
+            throw new ConflictException("Category has products and cannot be deleted");
+        }
         categoryRepository.deleteById(id);
     }
 
@@ -93,6 +99,32 @@ class CategoryServiceImpl implements CategoryService {
             }
         }
         return roots.stream().map(root -> buildNode(root, byParentId)).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> categoryAndDescendantIds(Long categoryId) {
+        if (!categoryRepository.existsById(categoryId)) {
+            throw NotFoundException.of("Category", categoryId);
+        }
+        Map<Long, List<Long>> childIdsByParentId = new HashMap<>();
+        for (Category category : categoryRepository.findAll()) {
+            Long parentId = category.getParent() != null ? category.getParent().getId() : null;
+            if (parentId != null) {
+                childIdsByParentId.computeIfAbsent(parentId, key -> new ArrayList<>()).add(category.getId());
+            }
+        }
+        List<Long> result = new ArrayList<>();
+        Deque<Long> pending = new ArrayDeque<>();
+        pending.push(categoryId);
+        while (!pending.isEmpty()) {
+            Long current = pending.pop();
+            result.add(current);
+            for (Long childId : childIdsByParentId.getOrDefault(current, List.of())) {
+                pending.push(childId);
+            }
+        }
+        return result;
     }
 
     private CategoryTreeNode buildNode(Category category, Map<Long, List<Category>> byParentId) {
