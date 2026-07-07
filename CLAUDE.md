@@ -105,8 +105,8 @@ the living scope contract and implementation tracker for the assignment.
 - [ ] `[A]` Shipment record with mock tracking number at `shipped`
 
 ### Cross-Cutting
-- [ ] `[R]` RBAC for admin/customer/warehouse staff
-- [ ] `[R]` Input validation + consistent global error responses
+- [x] `[R]` RBAC for admin/customer/warehouse staff
+- [x] `[R]` Input validation + consistent global error responses
 - [ ] `[R]` Unit + integration tests (embedded PostgreSQL) for core flows
 - [ ] `[R]` Async pipeline: fulfillment routing, notifications, audit logging off checkout thread
 - [ ] `[A]` In-app notification records (no real email) with a "my notifications" endpoint

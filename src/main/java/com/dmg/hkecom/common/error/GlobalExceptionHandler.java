@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 
-import java.time.Instant;
 import java.util.List;
 
 @RestControllerAdvice
@@ -86,15 +85,7 @@ public class GlobalExceptionHandler {
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String code, String message,
                                                  HttpServletRequest request, List<FieldErrorDetail> fieldErrors) {
-        ErrorResponse body = new ErrorResponse(
-                Instant.now(),
-                status.value(),
-                status.getReasonPhrase(),
-                code,
-                message,
-                request.getRequestURI(),
-                fieldErrors
-        );
+        ErrorResponse body = ErrorResponse.of(status, code, message, request.getRequestURI(), fieldErrors);
         return ResponseEntity.status(status).body(body);
     }
 }
