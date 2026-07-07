@@ -12,6 +12,7 @@ import com.dmg.hkecom.warehouse.dto.WarehouseResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,6 +23,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -152,5 +155,111 @@ class InventoryServiceImplTest {
         int total = inventoryService.totalAvailability(1L);
 
         assertThat(total).isEqualTo(12);
+    }
+
+    @Test
+    void reserveAllocatesFromSingleWarehouseWhenSufficient() {
+        InventoryItem stock = item(1L, 1L, 10L, 20, 0);
+        when(inventoryItemRepository.findByProductIdForUpdate(1L)).thenReturn(List.of(stock));
+
+        List<ReservationAllocation> allocations = inventoryService.reserve(List.of(new ReservationRequestLine(1L, 5)));
+
+        assertThat(allocations).hasSize(1);
+        assertThat(allocations.get(0).quantity()).isEqualTo(5);
+        assertThat(allocations.get(0).warehouseId()).isEqualTo(10L);
+        assertThat(stock.getReserved()).isEqualTo(5);
+    }
+
+    @Test
+    void reserveSplitsGreedilyAcrossMultipleWarehousesWhenNoSingleWarehouseSuffices() {
+        InventoryItem warehouseA = item(1L, 1L, 10L, 3, 0);
+        InventoryItem warehouseB = item(2L, 1L, 20L, 6, 0);
+        when(inventoryItemRepository.findByProductIdForUpdate(1L)).thenReturn(List.of(warehouseA, warehouseB));
+
+        List<ReservationAllocation> allocations = inventoryService.reserve(List.of(new ReservationRequestLine(1L, 8)));
+
+        assertThat(allocations).hasSize(2);
+        int fromB = allocations.stream().filter(a -> a.warehouseId().equals(20L)).mapToInt(ReservationAllocation::quantity).sum();
+        int fromA = allocations.stream().filter(a -> a.warehouseId().equals(10L)).mapToInt(ReservationAllocation::quantity).sum();
+        assertThat(fromB).isEqualTo(6);
+        assertThat(fromA).isEqualTo(2);
+        assertThat(warehouseA.getReserved() + warehouseB.getReserved()).isEqualTo(8);
+    }
+
+    @Test
+    void reserveTakesEntirelyFromMostAvailableWarehouseWhenItAloneSuffices() {
+        InventoryItem warehouseA = item(1L, 1L, 10L, 3, 0);
+        InventoryItem warehouseB = item(2L, 1L, 20L, 10, 0);
+        when(inventoryItemRepository.findByProductIdForUpdate(1L)).thenReturn(List.of(warehouseA, warehouseB));
+
+        List<ReservationAllocation> allocations = inventoryService.reserve(List.of(new ReservationRequestLine(1L, 8)));
+
+        assertThat(allocations).hasSize(1);
+        assertThat(allocations.get(0).warehouseId()).isEqualTo(20L);
+        assertThat(allocations.get(0).quantity()).isEqualTo(8);
+        assertThat(warehouseA.getReserved()).isEqualTo(0);
+        assertThat(warehouseB.getReserved()).isEqualTo(8);
+    }
+
+    @Test
+    void reserveThrowsInsufficientStockAndAppliesNoChangesWhenAnyLineShortfalls() {
+        InventoryItem sufficientStock = item(1L, 1L, 10L, 100, 0);
+        InventoryItem insufficientStock = item(2L, 2L, 10L, 1, 0);
+        when(inventoryItemRepository.findByProductIdForUpdate(1L)).thenReturn(List.of(sufficientStock));
+        when(inventoryItemRepository.findByProductIdForUpdate(2L)).thenReturn(List.of(insufficientStock));
+
+        assertThatThrownBy(() -> inventoryService.reserve(List.of(
+                new ReservationRequestLine(1L, 5),
+                new ReservationRequestLine(2L, 10))))
+                .isInstanceOf(InsufficientStockException.class)
+                .satisfies(ex -> {
+                    List<ShortfallDetail> shortfalls = ((InsufficientStockException) ex).getShortfalls();
+                    assertThat(shortfalls).containsExactly(new ShortfallDetail(2L, 10, 1));
+                });
+
+        verify(inventoryItemRepository, never()).save(any());
+    }
+
+    @Test
+    void releaseDecrementsReservedAndAppendsLedgerEntry() {
+        InventoryItem stock = item(1L, 1L, 10L, 20, 5);
+        when(inventoryItemRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(stock));
+
+        inventoryService.release(List.of(new ReservationAllocation(1L, 1L, 10L, 5)));
+
+        assertThat(stock.getReserved()).isEqualTo(0);
+        ArgumentCaptor<InventoryLedgerEntry> captor = ArgumentCaptor.forClass(InventoryLedgerEntry.class);
+        verify(inventoryLedgerRepository).save(captor.capture());
+        assertThat(captor.getValue().getType()).isEqualTo(LedgerEntryType.RELEASE);
+    }
+
+    @Test
+    void releaseRejectsUnknownAllocation() {
+        when(inventoryItemRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> inventoryService.release(List.of(new ReservationAllocation(99L, 1L, 10L, 5))))
+                .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void deductOnShipDecrementsReservedAndOnHand() {
+        InventoryItem stock = item(1L, 1L, 10L, 20, 5);
+        when(inventoryItemRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(stock));
+
+        inventoryService.deductOnShip(List.of(new ReservationAllocation(1L, 1L, 10L, 5)));
+
+        assertThat(stock.getReserved()).isEqualTo(0);
+        assertThat(stock.getOnHand()).isEqualTo(15);
+        ArgumentCaptor<InventoryLedgerEntry> captor = ArgumentCaptor.forClass(InventoryLedgerEntry.class);
+        verify(inventoryLedgerRepository, times(1)).save(captor.capture());
+        assertThat(captor.getValue().getType()).isEqualTo(LedgerEntryType.DEDUCT);
+    }
+
+    @Test
+    void deductOnShipRejectsUnknownAllocation() {
+        when(inventoryItemRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> inventoryService.deductOnShip(List.of(new ReservationAllocation(99L, 1L, 10L, 5))))
+                .isInstanceOf(NotFoundException.class);
     }
 }

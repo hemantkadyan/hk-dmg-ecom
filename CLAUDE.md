@@ -76,9 +76,9 @@ the living scope contract and implementation tracker for the assignment.
 - [ ] `[A]` Cart cleared only on successful order placement
 
 ### Inventory Module
-- [ ] `[R]` Stock tracked per (product, warehouse); concurrency-safe, no oversell
-- [ ] `[A]` `onHand` / `reserved` / `available` model; reserve at placement, deduct at ship, release on cancel/payment failure
-- [ ] `[A]` Multi-warehouse greedy allocation (order may split across warehouses)
+- [x] `[R]` Stock tracked per (product, warehouse); concurrency-safe, no oversell
+- [x] `[A]` `onHand` / `reserved` / `available` model; reserve at placement, deduct at ship, release on cancel/payment failure
+- [x] `[A]` Multi-warehouse greedy allocation (order may split across warehouses)
 - [x] `[A]` Warehouse CRUD (admin); stock adjustments (admin + warehouse staff) with reason codes
 - [x] `[A]` Inventory ledger: append-only movement history
 - [x] `[A]` Low-stock report endpoint (per-item threshold)

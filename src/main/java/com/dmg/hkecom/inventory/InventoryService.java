@@ -15,4 +15,10 @@ public interface InventoryService {
     List<LedgerEntryResponse> ledgerFor(Long inventoryItemId);
 
     int totalAvailability(Long productId);
+
+    List<ReservationAllocation> reserve(List<ReservationRequestLine> lines);
+
+    void release(List<ReservationAllocation> allocations);
+
+    void deductOnShip(List<ReservationAllocation> allocations);
 }

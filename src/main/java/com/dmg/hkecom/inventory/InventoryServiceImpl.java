@@ -12,7 +12,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -77,6 +81,77 @@ class InventoryServiceImpl implements InventoryService {
         return inventoryItemRepository.findByProductId(productId).stream()
                 .mapToInt(item -> item.getOnHand() - item.getReserved())
                 .sum();
+    }
+
+    @Override
+    @Transactional
+    public List<ReservationAllocation> reserve(List<ReservationRequestLine> lines) {
+        List<ReservationRequestLine> sortedLines = lines.stream()
+                .sorted(Comparator.comparing(ReservationRequestLine::productId))
+                .toList();
+
+        Map<Long, List<InventoryItem>> lockedItemsByProduct = new LinkedHashMap<>();
+        List<ShortfallDetail> shortfalls = new ArrayList<>();
+        for (ReservationRequestLine line : sortedLines) {
+            List<InventoryItem> items = inventoryItemRepository.findByProductIdForUpdate(line.productId());
+            lockedItemsByProduct.put(line.productId(), items);
+            int totalAvailable = items.stream().mapToInt(i -> i.getOnHand() - i.getReserved()).sum();
+            if (totalAvailable < line.quantity()) {
+                shortfalls.add(new ShortfallDetail(line.productId(), line.quantity(), totalAvailable));
+            }
+        }
+
+        if (!shortfalls.isEmpty()) {
+            throw new InsufficientStockException(shortfalls);
+        }
+
+        List<ReservationAllocation> allocations = new ArrayList<>();
+        for (ReservationRequestLine line : sortedLines) {
+            int remaining = line.quantity();
+            List<InventoryItem> items = new ArrayList<>(lockedItemsByProduct.get(line.productId()));
+            items.sort(Comparator.comparingInt((InventoryItem i) -> i.getOnHand() - i.getReserved()).reversed());
+            for (InventoryItem item : items) {
+                if (remaining <= 0) {
+                    break;
+                }
+                // Items are sorted by available stock descending, and the pre-check
+                // above already confirmed the sum across all of them covers
+                // `remaining`, so the item reached here always has available > 0.
+                int available = item.getOnHand() - item.getReserved();
+                int take = Math.min(available, remaining);
+                item.setReserved(item.getReserved() + take);
+                inventoryItemRepository.save(item);
+                appendLedgerEntry(item.getId(), LedgerEntryType.RESERVE, take, "Reserved for checkout", null);
+                allocations.add(new ReservationAllocation(item.getId(), line.productId(), item.getWarehouseId(), take));
+                remaining -= take;
+            }
+        }
+        return allocations;
+    }
+
+    @Override
+    @Transactional
+    public void release(List<ReservationAllocation> allocations) {
+        for (ReservationAllocation allocation : allocations) {
+            InventoryItem item = inventoryItemRepository.findByIdForUpdate(allocation.inventoryItemId())
+                    .orElseThrow(() -> NotFoundException.of("InventoryItem", allocation.inventoryItemId()));
+            item.setReserved(item.getReserved() - allocation.quantity());
+            inventoryItemRepository.save(item);
+            appendLedgerEntry(item.getId(), LedgerEntryType.RELEASE, -allocation.quantity(), "Reservation released", null);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deductOnShip(List<ReservationAllocation> allocations) {
+        for (ReservationAllocation allocation : allocations) {
+            InventoryItem item = inventoryItemRepository.findByIdForUpdate(allocation.inventoryItemId())
+                    .orElseThrow(() -> NotFoundException.of("InventoryItem", allocation.inventoryItemId()));
+            item.setReserved(item.getReserved() - allocation.quantity());
+            item.setOnHand(item.getOnHand() - allocation.quantity());
+            inventoryItemRepository.save(item);
+            appendLedgerEntry(item.getId(), LedgerEntryType.DEDUCT, -allocation.quantity(), "Shipped", null);
+        }
     }
 
     private void appendLedgerEntry(Long inventoryItemId, LedgerEntryType type, int quantityChange, String reason, String actorEmail) {

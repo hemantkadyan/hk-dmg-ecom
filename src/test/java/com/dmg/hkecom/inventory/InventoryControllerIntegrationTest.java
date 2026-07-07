@@ -11,7 +11,6 @@ import com.dmg.hkecom.user.User;
 import com.dmg.hkecom.user.UserRepository;
 import com.dmg.hkecom.warehouse.Warehouse;
 import com.dmg.hkecom.warehouse.WarehouseRepository;
-import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -19,7 +18,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -43,6 +50,8 @@ class InventoryControllerIntegrationTest extends IntegrationTestBase {
     private WarehouseRepository warehouseRepository;
     @Autowired
     private InventoryItemRepository inventoryItemRepository;
+    @Autowired
+    private InventoryService inventoryService;
 
     private String adminToken() {
         User admin = userRepository.save(User.builder().email("inv-admin@example.com")
@@ -174,7 +183,7 @@ class InventoryControllerIntegrationTest extends IntegrationTestBase {
                                 {"quantityChange":10,"reason":"Initial"}
                                 """))
                 .andReturn().getResponse().getContentAsString();
-        long inventoryItemId = ((Number) JsonPath.read(createResponse, "$.id")).longValue();
+        long inventoryItemId = ((Number) com.jayway.jsonpath.JsonPath.read(createResponse, "$.id")).longValue();
 
         mockMvc.perform(get("/api/v1/inventory/items/" + inventoryItemId + "/ledger")
                         .header("Authorization", "Bearer " + adminToken))
@@ -197,5 +206,50 @@ class InventoryControllerIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get("/api/v1/products/" + product.getId() + "/availability"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.available").value(42));
+    }
+
+    @Test
+    void concurrentReservationsNeverOversell() throws Exception {
+        Category category = categoryRepository.save(Category.builder().name("Electronics").build());
+        Product product = createProduct(category);
+        Warehouse warehouse = warehouseRepository.save(Warehouse.builder().name("Main").build());
+        InventoryItem stockItem = inventoryItemRepository.save(InventoryItem.builder()
+                .productId(product.getId()).warehouseId(warehouse.getId()).onHand(2).build());
+
+        int threadCount = 6;
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        CountDownLatch readyLatch = new CountDownLatch(threadCount);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        AtomicInteger successCount = new AtomicInteger(0);
+        AtomicInteger failureCount = new AtomicInteger(0);
+
+        List<Future<?>> futures = new java.util.ArrayList<>();
+        for (int i = 0; i < threadCount; i++) {
+            futures.add(executor.submit(() -> {
+                readyLatch.countDown();
+                try {
+                    startLatch.await();
+                    inventoryService.reserve(List.of(new ReservationRequestLine(product.getId(), 1)));
+                    successCount.incrementAndGet();
+                } catch (InsufficientStockException ex) {
+                    failureCount.incrementAndGet();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        }
+        readyLatch.await();
+        startLatch.countDown();
+        for (Future<?> future : futures) {
+            future.get(30, TimeUnit.SECONDS);
+        }
+        executor.shutdown();
+
+        assertThat(successCount.get()).isEqualTo(2);
+        assertThat(failureCount.get()).isEqualTo(4);
+
+        InventoryItem finalState = inventoryItemRepository.findById(stockItem.getId()).orElseThrow();
+        assertThat(finalState.getReserved()).isEqualTo(2);
+        assertThat(finalState.getOnHand()).isEqualTo(2);
     }
 }
