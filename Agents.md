@@ -94,7 +94,7 @@ Implement basic authorization for these specific roles:
 
 ## 🧪 Testing & Validation Standards
 - **Input Validation:** Implement strict validation and error handling using `@Valid` and a global `@RestControllerAdvice`.
-- **Testing:** Write Unit and Integration Tests covering the core flows (especially checkout, concurrency, and order state transitions). Use Testcontainers for real database integration testing.
+- **Testing:** Write Unit and Integration Tests covering the core flows (especially checkout, concurrency, and order state transitions). Use **Zonky embedded PostgreSQL** (`io.zonky.test:embedded-database-spring-test`) for real-PostgreSQL integration testing — it runs actual Postgres binaries in-process with no Docker daemon required (the dev machine has no Docker; Testcontainers was deliberately swapped out for this reason).
 
 ---
 

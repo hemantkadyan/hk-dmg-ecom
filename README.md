@@ -1,6 +1,47 @@
 # hk-dmg-ecom
-DMG Submission for take home assignment
 
-Steps - 
-1. Initialized an empty repo
-2. Created a generic spring boot agent.md based on the guidelines shared in the project pdf
+E-Commerce Order Management System — DMG take-home assignment submission.
+
+A feature-rich **modular monolith** backend API built with Spring Boot 3.5.x / Java 21 /
+PostgreSQL. See [Agents.md](Agents.md) for the architecture & domain rules and
+[CLAUDE.md](CLAUDE.md) for the finalized feature scope and execution plan used to drive
+development.
+
+> This README is finalized incrementally as features land; setup, architecture, and API
+> documentation are completed in the final documentation commit.
+
+## Assumptions
+
+Documented as they are made, per the working agreement in CLAUDE.md.
+
+1. **Auth**: JWT-based stateless auth (HS256, roles claim). "Basic RBAC" per the
+   assignment; OAuth/SSO/MFA explicitly out of scope.
+2. **Cancellation**: a customer may cancel an order only before it reaches `packed`
+   (i.e., in `placed` or `confirmed`). Cancellation releases inventory reservations and
+   auto-refunds captured payments.
+3. **Warehouse allocation**: a single order may be fulfilled from multiple warehouses;
+   allocation is greedy from the warehouse with the most available stock.
+4. **Returns**: allowed within 30 days of delivery, require admin approval, and may be
+   partial (per item/quantity). Received returns restock inventory; refunds are
+   proportional and discount-aware.
+5. **Currency**: single currency (INR); all monetary values use `BigDecimal`
+   (scale 2, `HALF_UP`).
+6. **Integration testing**: real-PostgreSQL integration tests run on **Zonky embedded
+   Postgres** instead of Testcontainers — the development machine has no Docker daemon,
+   and embedded Postgres exercises the same engine (locking semantics included) with no
+   container runtime dependency.
+7. **Order status aggregation**: for multi-warehouse orders, the order advances to
+   `packed`/`shipped`/`delivered` only when *all* its warehouse fulfillment assignments
+   reach that state.
+8. **Payments**: processed by a simulated in-process gateway (no real PSP integration);
+   a designated test card number deterministically declines to make failure paths
+   demonstrable and testable.
+
+## Development log
+
+1. Initialized an empty repo.
+2. Created a generic Spring Boot Agents.md based on the guidelines shared in the
+   project PDF; CLAUDE.md governs process, scope, and the commit-by-commit plan.
+3. Finalized the feature scope (see CLAUDE.md "Finalized Feature Scope" checklist).
+4. Implementation proceeds as ~25 vertical feature-slice commits, each carrying its own
+   tests under an enforced 100% line/branch/method JaCoCo gate.

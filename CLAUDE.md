@@ -107,7 +107,7 @@ the living scope contract and implementation tracker for the assignment.
 ### Cross-Cutting
 - [ ] `[R]` RBAC for admin/customer/warehouse staff
 - [ ] `[R]` Input validation + consistent global error responses
-- [ ] `[R]` Unit + integration tests (Testcontainers) for core flows
+- [ ] `[R]` Unit + integration tests (embedded PostgreSQL) for core flows
 - [ ] `[R]` Async pipeline: fulfillment routing, notifications, audit logging off checkout thread
 - [ ] `[A]` In-app notification records (no real email) with a "my notifications" endpoint
 - [ ] `[A]` Async audit log: actor, action, entity, payload for significant writes
@@ -133,7 +133,7 @@ domain logic — it is authoritative for *what* to build; this plan is authorita
 - Confirm/initialize the Spring Boot project (Maven or Gradle), Java 21 toolchain.
 - Set up package structure: `controller`, `service`, `repository`, `entity`, `dto`,
   `config`, `exception`, `security`.
-- Configure `application.yml` for PostgreSQL, add Testcontainers + JUnit5 test deps.
+- Configure `application.yml` for PostgreSQL, add Zonky embedded-Postgres + JUnit5 test deps.
 - Commit: "project scaffold".
 
 ### Phase 1 — Domain Modeling
@@ -188,7 +188,7 @@ domain logic — it is authoritative for *what* to build; this plan is authorita
 
 ### Phase 9 — Testing
 - Unit tests per service (mocked repositories).
-- Testcontainers-backed integration tests for: checkout happy path, concurrent
+- Embedded-Postgres-backed integration tests for: checkout happy path, concurrent
   purchase/oversell prevention, full order lifecycle transitions, RBAC enforcement,
   returns/refunds.
 - Commit: "tests".
