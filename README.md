@@ -44,12 +44,36 @@ Documented as they are made, per the working agreement in CLAUDE.md.
     partial/expression unique indexes rather than a plain column constraint (a plain
     `UNIQUE(parent_id, name)` wouldn't actually constrain root-level categories, since
     SQL treats every `NULL` as distinct).
-11. **Warehouse deactivation**: currently a plain soft-delete (active flag) with no
-    stock check — once inventory exists, deactivating a warehouse with live stock will
-    be blocked, mirroring the category/product-with-children pattern.
+11. **Warehouse deactivation**: blocked (409) when the warehouse has on-hand stock,
+    mirroring the category/product-with-children pattern.
 12. **Staff accounts**: created only by an admin via `POST /api/v1/warehouses/{id}/staff`
     (bound to that warehouse at creation); there is no self-registration path for
     `WAREHOUSE_STAFF`, matching the assignment's role model (only customers self-serve).
+13. **Inventory/Pricing decoupling from Catalog**: InventoryItem, Discount, and
+    CategoryTaxAssignment reference `productId`/`categoryId`/`warehouseId` as plain
+    foreign-key values rather than JPA `@ManyToOne` relationships (DB-level FK
+    constraints still enforce integrity). This keeps those modules one-way dependent on
+    Catalog/Warehouse's *service interfaces* (for existence validation) without Catalog
+    ever depending back on them — avoiding a circular Spring bean dependency between,
+    e.g., `ProductServiceImpl` and `InventoryServiceImpl`. `GET
+    /api/v1/products/{id}/availability` is therefore a controller-level composition
+    (ProductController calls InventoryService directly) rather than a field baked into
+    `ProductResponse`.
+14. **Tax rate representation**: stored and configured as a fraction (`0.18` = 18%), not
+    a whole-number percentage; `app.tax.default-rate` (default `0.18`) is used whenever
+    a category has no explicit tax-class assignment.
+15. **Discount value caps**: `PERCENTAGE` discounts/coupons are capped at `1.0` (100%);
+    `FLAT` discounts/coupons are clamped at the price/subtotal they're applied to, so a
+    line or order total can never go negative.
+16. **Coupon vs. tax ordering**: automatic (product/category) discounts reduce each
+    line's taxable base — tax is computed on the post-automatic-discount subtotal. The
+    cart-level coupon is applied *after* tax, as a final deduction on the grand total
+    (a coupon is "money off your bill," not a further reduction of the taxable amount) —
+    it does not affect `totalTax`.
+17. **Inventory ledger visibility**: viewing an item's ledger history
+    (`GET /api/v1/inventory/items/{id}/ledger`) is admin-only; warehouse staff can adjust
+    stock and view the low-stock report for their own warehouse, but not the full
+    movement history.
 
 ## Development log
 
