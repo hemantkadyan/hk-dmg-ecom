@@ -25,3 +25,5 @@ app:
     full-name: ${ADMIN_FULL_NAME:System Administrator}
   tax:
     default-rate: ${TAX_DEFAULT_RATE:0.18}
+  cart:
+    max-quantity-per-line: ${CART_MAX_QUANTITY_PER_LINE:10}

@@ -52,11 +52,11 @@ the living scope contract and implementation tracker for the assignment.
 - [ ] `[A]` SKU per product; availability derived live from cross-warehouse inventory
 
 ### Cart Module
-- [ ] `[R]` Customer cart (add / update qty / remove / view)
-- [ ] `[A]` One active cart per customer; idempotent add (existing line increments qty)
-- [ ] `[A]` Cart view returns computed price preview (subtotal, discounts, tax, total)
-- [ ] `[A]` Cart validation flags out-of-stock/price-changed lines at view/checkout
-- [ ] `[A]` Clear-cart endpoint; per-line max-quantity limit
+- [x] `[R]` Customer cart (add / update qty / remove / view)
+- [x] `[A]` One active cart per customer; idempotent add (existing line increments qty)
+- [x] `[A]` Cart view returns computed price preview (subtotal, discounts, tax, total)
+- [x] `[A]` Cart validation flags out-of-stock/price-changed lines at view/checkout
+- [x] `[A]` Clear-cart endpoint; per-line max-quantity limit
 
 ### Pricing & Promotion Module
 - [ ] `[R]` Discounts and taxes supported in model + services
