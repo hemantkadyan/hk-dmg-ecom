@@ -44,6 +44,12 @@ Documented as they are made, per the working agreement in CLAUDE.md.
     partial/expression unique indexes rather than a plain column constraint (a plain
     `UNIQUE(parent_id, name)` wouldn't actually constrain root-level categories, since
     SQL treats every `NULL` as distinct).
+11. **Warehouse deactivation**: currently a plain soft-delete (active flag) with no
+    stock check — once inventory exists, deactivating a warehouse with live stock will
+    be blocked, mirroring the category/product-with-children pattern.
+12. **Staff accounts**: created only by an admin via `POST /api/v1/warehouses/{id}/staff`
+    (bound to that warehouse at creation); there is no self-registration path for
+    `WAREHOUSE_STAFF`, matching the assignment's role model (only customers self-serve).
 
 ## Development log
 
