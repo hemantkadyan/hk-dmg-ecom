@@ -23,3 +23,5 @@ app:
     email: ${ADMIN_EMAIL:admin@hkecom.local}
     password: ${ADMIN_PASSWORD:ChangeMe123!}
     full-name: ${ADMIN_FULL_NAME:System Administrator}
+  tax:
+    default-rate: ${TAX_DEFAULT_RATE:0.18}
