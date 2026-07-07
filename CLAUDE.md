@@ -45,7 +45,7 @@ the living scope contract and implementation tracker for the assignment.
 
 ### Product Catalog Module
 - [ ] `[R]` Multi-category product catalog with browse endpoints
-- [ ] `[A]` Category hierarchy (parent → child)
+- [x] `[A]` Category hierarchy (parent → child)
 - [ ] `[A]` Admin CRUD for products and categories
 - [ ] `[A]` Search/filter (name, category incl. subcategories, price range) + sort + pagination
 - [ ] `[A]` Product soft-delete / active flag (historical orders keep references)
