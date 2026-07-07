@@ -36,6 +36,14 @@ Documented as they are made, per the working agreement in CLAUDE.md.
 8. **Payments**: processed by a simulated in-process gateway (no real PSP integration);
    a designated test card number deterministically declines to make failure paths
    demonstrable and testable.
+9. **Product visibility**: deactivating a product (soft delete) removes it from
+   search/browse results, but its detail-by-id endpoint still resolves — a direct
+   link or historical order reference to a deactivated product doesn't 404. Only the
+   catalog *discovery* surface (search/list) enforces the active filter.
+10. **Category/product sibling & SKU uniqueness**: case-insensitive, enforced by
+    partial/expression unique indexes rather than a plain column constraint (a plain
+    `UNIQUE(parent_id, name)` wouldn't actually constrain root-level categories, since
+    SQL treats every `NULL` as distinct).
 
 ## Development log
 
