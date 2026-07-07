@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: hkecom
+  datasource:
+    url: jdbc:postgresql://localhost:5432/hkecom
+    username: hkecom
+    password: hkecom
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+server:
+  port: 8080
