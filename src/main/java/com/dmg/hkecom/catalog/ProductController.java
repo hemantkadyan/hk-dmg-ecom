@@ -1,7 +1,9 @@
 package com.dmg.hkecom.catalog;
 
+import com.dmg.hkecom.catalog.dto.ProductAvailabilityResponse;
 import com.dmg.hkecom.catalog.dto.ProductRequest;
 import com.dmg.hkecom.catalog.dto.ProductResponse;
+import com.dmg.hkecom.inventory.InventoryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -27,6 +29,7 @@ import java.math.BigDecimal;
 public class ProductController {
 
     private final ProductService productService;
+    private final InventoryService inventoryService;
 
     @GetMapping
     public Page<ProductResponse> search(
@@ -41,6 +44,13 @@ public class ProductController {
     @GetMapping("/{id}")
     public ProductResponse get(@PathVariable Long id) {
         return productService.get(id);
+    }
+
+    // Deliberately not cached — real-time availability must never serve a stale read
+    // during concurrent purchases (Agents.md caching rule).
+    @GetMapping("/{id}/availability")
+    public ProductAvailabilityResponse availability(@PathVariable Long id) {
+        return new ProductAvailabilityResponse(id, inventoryService.totalAvailability(id));
     }
 
     @PostMapping

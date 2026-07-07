@@ -2,6 +2,7 @@ package com.dmg.hkecom.warehouse;
 
 import com.dmg.hkecom.common.exception.ConflictException;
 import com.dmg.hkecom.common.exception.NotFoundException;
+import com.dmg.hkecom.inventory.InventoryItemRepository;
 import com.dmg.hkecom.warehouse.dto.WarehouseRequest;
 import com.dmg.hkecom.warehouse.dto.WarehouseResponse;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 class WarehouseServiceImpl implements WarehouseService {
 
     private final WarehouseRepository warehouseRepository;
+    private final InventoryItemRepository inventoryItemRepository;
 
     @Override
     @Transactional
@@ -51,6 +53,9 @@ class WarehouseServiceImpl implements WarehouseService {
     public void deactivate(Long id) {
         Warehouse warehouse = warehouseRepository.findById(id)
                 .orElseThrow(() -> NotFoundException.of("Warehouse", id));
+        if (inventoryItemRepository.existsByWarehouseIdAndOnHandGreaterThan(id, 0)) {
+            throw new ConflictException("Warehouse has live stock and cannot be deactivated");
+        }
         warehouse.setActive(false);
         warehouseRepository.save(warehouse);
     }

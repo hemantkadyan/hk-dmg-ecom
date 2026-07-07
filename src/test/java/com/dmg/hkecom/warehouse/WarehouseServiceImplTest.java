@@ -2,6 +2,7 @@ package com.dmg.hkecom.warehouse;
 
 import com.dmg.hkecom.common.exception.ConflictException;
 import com.dmg.hkecom.common.exception.NotFoundException;
+import com.dmg.hkecom.inventory.InventoryItemRepository;
 import com.dmg.hkecom.warehouse.dto.WarehouseRequest;
 import com.dmg.hkecom.warehouse.dto.WarehouseResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,12 +30,14 @@ class WarehouseServiceImplTest {
 
     @Mock
     private WarehouseRepository warehouseRepository;
+    @Mock
+    private InventoryItemRepository inventoryItemRepository;
 
     private WarehouseServiceImpl warehouseService;
 
     @BeforeEach
     void setUp() {
-        warehouseService = new WarehouseServiceImpl(warehouseRepository);
+        warehouseService = new WarehouseServiceImpl(warehouseRepository, inventoryItemRepository);
     }
 
     @Test
@@ -98,6 +101,7 @@ class WarehouseServiceImplTest {
     void deactivateSetsInactive() {
         Warehouse existing = Warehouse.builder().id(1L).name("Main").active(true).build();
         when(warehouseRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(inventoryItemRepository.existsByWarehouseIdAndOnHandGreaterThan(1L, 0)).thenReturn(false);
 
         warehouseService.deactivate(1L);
 
@@ -111,6 +115,16 @@ class WarehouseServiceImplTest {
 
         assertThatThrownBy(() -> warehouseService.deactivate(99L))
                 .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void deactivateRejectsWarehouseWithLiveStock() {
+        Warehouse existing = Warehouse.builder().id(1L).name("Main").active(true).build();
+        when(warehouseRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(inventoryItemRepository.existsByWarehouseIdAndOnHandGreaterThan(1L, 0)).thenReturn(true);
+
+        assertThatThrownBy(() -> warehouseService.deactivate(1L))
+                .isInstanceOf(ConflictException.class);
     }
 
     @Test

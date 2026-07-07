@@ -1,6 +1,12 @@
 package com.dmg.hkecom.warehouse;
 
 import com.dmg.hkecom.IntegrationTestBase;
+import com.dmg.hkecom.inventory.InventoryItem;
+import com.dmg.hkecom.inventory.InventoryItemRepository;
+import com.dmg.hkecom.catalog.Category;
+import com.dmg.hkecom.catalog.CategoryRepository;
+import com.dmg.hkecom.catalog.Product;
+import com.dmg.hkecom.catalog.ProductRepository;
 import com.dmg.hkecom.security.JwtService;
 import com.dmg.hkecom.user.Role;
 import com.dmg.hkecom.user.User;
@@ -10,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.math.BigDecimal;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -30,6 +38,12 @@ class WarehouseControllerIntegrationTest extends IntegrationTestBase {
     private JwtService jwtService;
     @Autowired
     private WarehouseRepository warehouseRepository;
+    @Autowired
+    private InventoryItemRepository inventoryItemRepository;
+    @Autowired
+    private CategoryRepository categoryRepository;
+    @Autowired
+    private ProductRepository productRepository;
 
     private String adminToken() {
         User admin = userRepository.save(User.builder()
@@ -118,6 +132,21 @@ class WarehouseControllerIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(true));
+    }
+
+    @Test
+    void deactivateBlockedWhenWarehouseHasLiveStock() throws Exception {
+        String token = adminToken();
+        Warehouse warehouse = warehouseRepository.save(Warehouse.builder().name("Main").build());
+        Category category = categoryRepository.save(Category.builder().name("Electronics").build());
+        Product product = productRepository.save(Product.builder().sku("SKU-STOCK").name("Widget")
+                .price(BigDecimal.TEN).category(category).active(true).build());
+        inventoryItemRepository.save(InventoryItem.builder().productId(product.getId())
+                .warehouseId(warehouse.getId()).onHand(10).build());
+
+        mockMvc.perform(delete("/api/v1/warehouses/" + warehouse.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isConflict());
     }
 
     @Test
