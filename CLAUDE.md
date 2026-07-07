@@ -60,12 +60,12 @@ the living scope contract and implementation tracker for the assignment.
 
 ### Pricing & Promotion Module
 - [ ] `[R]` Discounts and taxes supported in model + services
-- [ ] `[A]` Percentage and flat-amount discount types
-- [ ] `[A]` Automatic (product/category-level) and coupon-code (cart-level) discount scopes
-- [ ] `[A]` Coupon rules: validity window, min order value, global + per-customer usage limits
-- [ ] `[A]` Stacking policy: one coupon per order; automatic discounts best-of per item, no stacking
+- [x] `[A]` Percentage and flat-amount discount types
+- [x] `[A]` Automatic (product/category-level) and coupon-code (cart-level) discount scopes
+- [x] `[A]` Coupon rules: validity window, min order value, global + per-customer usage limits
+- [x] `[A]` Stacking policy: one coupon per order; automatic discounts best-of per item, no stacking
 - [ ] `[A]` Tax classes per category; tax computed on discounted subtotal
-- [ ] `[A]` Admin CRUD for discounts, coupons, tax rates
+- [x] `[A]` Admin CRUD for discounts, coupons, tax rates
 - [ ] `[A]` Immutable pricing snapshot stored per order line
 
 ### Checkout Orchestrator Module
