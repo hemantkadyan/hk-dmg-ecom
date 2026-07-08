@@ -120,6 +120,31 @@ Documented as they are made, per the working agreement in CLAUDE.md.
     the whole sibling set serializes concurrent transitions on the same order, closing
     that race — the same class of concurrency bug documented for inventory reservations,
     applied here to fulfillment aggregation.
+24. **Cancellation orchestrator lives in the `checkout` package, not `order`**: cancelling
+    an order touches Order (transition to `CANCELLED`), Inventory (release), Fulfillment
+    (cancel assignments), and Payment (refund) — the same fan-out shape as placing one.
+    Since Fulfillment already depends on Order (via `OrderService`), putting the
+    orchestrator inside the `order` package would create an `order` → `fulfillment` →
+    `order` package cycle. `checkout` already depends on Order/Inventory/Payment one-way
+    for placement, so it's the natural home for the equivalent "unplacement" transaction
+    too — `OrderController` just calls across to `checkout.OrderCancellationService`.
+25. **A cancelled order's fulfillment assignments that already shipped are left alone,
+    not cancelled**: cancellation only reaches `PLACED`/`CONFIRMED` orders (enforced by
+    `OrderStatus.canTransitionTo`), but a multi-warehouse order can have one warehouse's
+    assignment already `SHIPPED` while the *order's own* aggregate status is still
+    `CONFIRMED` (aggregation only advances once *every* assignment reaches a stage — see
+    assumption 20). For that shipped warehouse, stock was already deducted (not merely
+    reserved), so there's nothing to `release`, and the assignment itself is left
+    `SHIPPED` rather than force-`CANCELLED`. The customer would need a post-delivery
+    return for just that warehouse's items rather than a cancellation — a narrow edge
+    case, explicitly scoped out here rather than folded into cancellation's refund math.
+26. **`FulfillmentStatus` aggregation ignores `CANCELLED` siblings**: once any one
+    assignment on an order is `CANCELLED`, the pack/ship/deliver aggregation check no
+    longer tries to auto-advance that order's status — the order itself is already
+    terminal (`CANCELLED`) by the time any assignment reaches that state, so attempting
+    a further transition would just throw. This also sidesteps `CANCELLED` accidentally
+    satisfying the ordinal-based "has everyone reached at least X" comparison used for
+    the PACKED/SHIPPED/DELIVERED aggregation.
 
 ## Development log
 

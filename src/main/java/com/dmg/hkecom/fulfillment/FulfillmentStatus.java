@@ -6,15 +6,16 @@ import java.util.Map;
 import java.util.Set;
 
 public enum FulfillmentStatus {
-    PENDING, PACKED, SHIPPED, DELIVERED;
+    PENDING, PACKED, SHIPPED, DELIVERED, CANCELLED;
 
     private static final Map<FulfillmentStatus, Set<FulfillmentStatus>> LEGAL_TRANSITIONS = new EnumMap<>(FulfillmentStatus.class);
 
     static {
-        LEGAL_TRANSITIONS.put(PENDING, EnumSet.of(PACKED));
-        LEGAL_TRANSITIONS.put(PACKED, EnumSet.of(SHIPPED));
+        LEGAL_TRANSITIONS.put(PENDING, EnumSet.of(PACKED, CANCELLED));
+        LEGAL_TRANSITIONS.put(PACKED, EnumSet.of(SHIPPED, CANCELLED));
         LEGAL_TRANSITIONS.put(SHIPPED, EnumSet.of(DELIVERED));
         LEGAL_TRANSITIONS.put(DELIVERED, EnumSet.noneOf(FulfillmentStatus.class));
+        LEGAL_TRANSITIONS.put(CANCELLED, EnumSet.noneOf(FulfillmentStatus.class));
     }
 
     public boolean canTransitionTo(FulfillmentStatus target) {

@@ -204,4 +204,43 @@ class FulfillmentServiceImplTest {
         assertThat(response.status()).isEqualTo(FulfillmentStatus.DELIVERED);
         verify(orderService).transition(100L, OrderStatus.DELIVERED, "staff@example.com");
     }
+
+    @Test
+    void deliverDoesNotAdvanceOrderWhenSiblingAssignmentWasCancelled() {
+        FulfillmentAssignment target = assignment(1L, 100L, 10L, FulfillmentStatus.SHIPPED);
+        FulfillmentAssignment cancelledSibling = assignment(2L, 100L, 20L, FulfillmentStatus.CANCELLED);
+        when(assignmentRepository.findOrderIdById(1L)).thenReturn(Optional.of(100L));
+        when(assignmentRepository.findByOrderIdForUpdate(100L)).thenReturn(List.of(target, cancelledSibling));
+
+        FulfillmentAssignmentResponse response = fulfillmentService.deliver(10L, 1L, "staff@example.com");
+
+        assertThat(response.status()).isEqualTo(FulfillmentStatus.DELIVERED);
+        verify(orderService, never()).transition(eq(100L), any(), any());
+    }
+
+    @Test
+    void cancelAssignmentsForOrderCancelsPendingAndPackedButLeavesShippedUntouched() {
+        FulfillmentAssignment pending = assignment(1L, 100L, 10L, FulfillmentStatus.PENDING);
+        FulfillmentAssignment packed = assignment(2L, 100L, 20L, FulfillmentStatus.PACKED);
+        FulfillmentAssignment shipped = assignment(3L, 100L, 30L, FulfillmentStatus.SHIPPED);
+        when(assignmentRepository.findByOrderIdForUpdate(100L)).thenReturn(List.of(pending, packed, shipped));
+
+        Set<Long> untouchedWarehouseIds = fulfillmentService.cancelAssignmentsForOrder(100L);
+
+        assertThat(untouchedWarehouseIds).containsExactly(30L);
+        assertThat(pending.getStatus()).isEqualTo(FulfillmentStatus.CANCELLED);
+        assertThat(packed.getStatus()).isEqualTo(FulfillmentStatus.CANCELLED);
+        assertThat(shipped.getStatus()).isEqualTo(FulfillmentStatus.SHIPPED);
+        verify(assignmentRepository, times(2)).save(any());
+    }
+
+    @Test
+    void cancelAssignmentsForOrderReturnsEmptySetWhenNoAssignmentsExist() {
+        when(assignmentRepository.findByOrderIdForUpdate(100L)).thenReturn(List.of());
+
+        Set<Long> untouchedWarehouseIds = fulfillmentService.cancelAssignmentsForOrder(100L);
+
+        assertThat(untouchedWarehouseIds).isEmpty();
+        verify(assignmentRepository, never()).save(any());
+    }
 }

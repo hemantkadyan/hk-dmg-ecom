@@ -95,7 +95,7 @@ the living scope contract and implementation tracker for the assignment.
 - [x] `[A]` Order status history table (transition, actor, timestamp)
 - [x] `[A]` Customer: paginated order list + filter by status; order detail w/ price breakdown
 - [x] `[A]` Admin: list/search all orders
-- [ ] `[A]` Cancellation up to `packed`; releases reservation + auto-refunds if captured
+- [x] `[A]` Cancellation up to `packed`; releases reservation + auto-refunds if captured
 - [ ] `[A]` Returns sub-lifecycle `requested → approved/rejected → received → refunded`; 30-day window; partial returns; restock on receipt
 
 ### Fulfillment Module

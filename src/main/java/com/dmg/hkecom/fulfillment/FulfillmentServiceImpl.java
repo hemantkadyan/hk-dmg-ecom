@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -95,11 +96,28 @@ class FulfillmentServiceImpl implements FulfillmentService {
                     .build());
         }
 
-        boolean allSiblingsReachedTarget = siblings.stream().allMatch(a -> a.getStatus().ordinal() >= target.ordinal());
+        boolean anyCancelled = siblings.stream().anyMatch(a -> a.getStatus() == FulfillmentStatus.CANCELLED);
+        boolean allSiblingsReachedTarget = !anyCancelled && siblings.stream().allMatch(a -> a.getStatus().ordinal() >= target.ordinal());
         if (allSiblingsReachedTarget) {
             orderService.transition(orderId, orderTarget, actorEmail);
         }
         return toResponse(assignment);
+    }
+
+    @Override
+    @Transactional
+    public Set<Long> cancelAssignmentsForOrder(Long orderId) {
+        List<FulfillmentAssignment> assignments = assignmentRepository.findByOrderIdForUpdate(orderId);
+        Set<Long> notCancelledWarehouseIds = new HashSet<>();
+        for (FulfillmentAssignment assignment : assignments) {
+            if (assignment.getStatus().canTransitionTo(FulfillmentStatus.CANCELLED)) {
+                assignment.setStatus(FulfillmentStatus.CANCELLED);
+                assignmentRepository.save(assignment);
+            } else {
+                notCancelledWarehouseIds.add(assignment.getWarehouseId());
+            }
+        }
+        return notCancelledWarehouseIds;
     }
 
     private String generateTrackingNumber() {
