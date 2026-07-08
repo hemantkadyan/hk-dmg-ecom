@@ -83,10 +83,12 @@ Documented as they are made, per the working agreement in CLAUDE.md.
     completing without it would silently overcharge them. Same all-or-nothing rule
     applies to a declined payment: nothing (order, reservation) survives the rollback,
     so a declined attempt leaves no trace to retry against.
-19. **Order is a minimal foundation, not the full OMS**: this phase adds just enough
-    (entity, `PLACED` status, line-item + per-warehouse-allocation snapshot, idempotency
-    key) for Checkout to persist a placed order. The full lifecycle state machine,
-    transition enforcement, and customer/admin listing APIs land in a later commit.
+19. **Order lifecycle state machine**: `OrderStatus` legal transitions are
+    `PLACED→{CONFIRMED,CANCELLED}`, `CONFIRMED→{PACKED,CANCELLED}`, `PACKED→SHIPPED`,
+    `SHIPPED→DELIVERED`, `DELIVERED→RETURNED`; `CANCELLED`/`RETURNED` are terminal. Every
+    transition is recorded in an append-only `order_status_history` table (previous
+    status, new status, actor email, timestamp) so a customer or admin can see the full
+    trail, not just the current state.
 
 ## Development log
 

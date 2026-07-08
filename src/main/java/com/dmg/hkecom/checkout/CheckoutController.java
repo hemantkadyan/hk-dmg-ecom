@@ -27,7 +27,7 @@ public class CheckoutController {
     public ResponseEntity<OrderResponse> checkout(@AuthenticationPrincipal User user,
                                                    @RequestHeader("Idempotency-Key") String idempotencyKey,
                                                    @Valid @RequestBody CheckoutRequest request) {
-        OrderResponse order = checkoutService.checkout(user.getId(), request, idempotencyKey);
+        OrderResponse order = checkoutService.checkout(user.getId(), user.getEmail(), request, idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(order);
     }
 }

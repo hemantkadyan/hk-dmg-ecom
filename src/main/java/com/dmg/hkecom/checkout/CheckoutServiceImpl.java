@@ -41,7 +41,7 @@ class CheckoutServiceImpl implements CheckoutService {
 
     @Override
     @Transactional
-    public OrderResponse checkout(Long customerId, CheckoutRequest request, String idempotencyKey) {
+    public OrderResponse checkout(Long customerId, String customerEmail, CheckoutRequest request, String idempotencyKey) {
         Optional<OrderResponse> existing = orderService.findByIdempotencyKey(idempotencyKey);
         if (existing.isPresent()) {
             return existing.get();
@@ -63,7 +63,7 @@ class CheckoutServiceImpl implements CheckoutService {
                 .map(item -> toItemCommand(item, allocationsByProduct))
                 .toList();
 
-        CreateOrderCommand orderCommand = new CreateOrderCommand(customerId, idempotencyKey, request.shippingAddress(),
+        CreateOrderCommand orderCommand = new CreateOrderCommand(customerId, customerEmail, idempotencyKey, request.shippingAddress(),
                 itemCommands, cart.subtotal(), cart.totalDiscount(), cart.couponDiscount(), cart.appliedCouponCode(),
                 cart.totalTax(), cart.grandTotal());
         OrderResponse order = orderService.createOrder(orderCommand);

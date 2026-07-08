@@ -84,7 +84,7 @@ class CheckoutServiceImplTest {
         OrderResponse existing = orderResponse(1L, 5L);
         when(orderService.findByIdempotencyKey("key-1")).thenReturn(Optional.of(existing));
 
-        OrderResponse result = checkoutService.checkout(1L, new CheckoutRequest("Addr", null, "4111111111111111"), "key-1");
+        OrderResponse result = checkoutService.checkout(1L, "customer@example.com", new CheckoutRequest("Addr", null, "4111111111111111"), "key-1");
 
         assertThat(result).isEqualTo(existing);
         verify(cartService, never()).view(any(), any());
@@ -98,7 +98,7 @@ class CheckoutServiceImplTest {
         when(cartService.view(1L, null)).thenReturn(new CartResponse(null, List.of(), BigDecimal.ZERO,
                 BigDecimal.ZERO, BigDecimal.ZERO, null, BigDecimal.ZERO, BigDecimal.ZERO));
 
-        assertThatThrownBy(() -> checkoutService.checkout(1L, new CheckoutRequest("Addr", null, "4111111111111111"), "key-1"))
+        assertThatThrownBy(() -> checkoutService.checkout(1L, "customer@example.com", new CheckoutRequest("Addr", null, "4111111111111111"), "key-1"))
                 .isInstanceOf(BusinessRuleException.class);
 
         verify(inventoryService, never()).reserve(anyList());
@@ -118,7 +118,7 @@ class CheckoutServiceImplTest {
         OrderResponse withPayment = orderResponse(1L, 5L);
         when(orderService.attachPayment(1L, 5L)).thenReturn(withPayment);
 
-        OrderResponse result = checkoutService.checkout(1L, new CheckoutRequest("Addr", null, "4111111111111111"), "key-1");
+        OrderResponse result = checkoutService.checkout(1L, "customer@example.com", new CheckoutRequest("Addr", null, "4111111111111111"), "key-1");
 
         assertThat(result.paymentId()).isEqualTo(5L);
         verify(cartService).clear(1L);
@@ -138,7 +138,7 @@ class CheckoutServiceImplTest {
         when(paymentService.capture(eq(1L), any(), any())).thenReturn(new PaymentResult(5L, true, "TXN-1"));
         when(orderService.attachPayment(1L, 5L)).thenReturn(orderResponse(1L, 5L));
 
-        checkoutService.checkout(1L, new CheckoutRequest("Addr", "  ", "4111111111111111"), "key-1");
+        checkoutService.checkout(1L, "customer@example.com", new CheckoutRequest("Addr", "  ", "4111111111111111"), "key-1");
 
         verify(couponService, never()).redeem(any(), any(), any());
     }
@@ -153,7 +153,7 @@ class CheckoutServiceImplTest {
         when(paymentService.capture(eq(1L), any(), any())).thenReturn(new PaymentResult(5L, true, "TXN-1"));
         when(orderService.attachPayment(1L, 5L)).thenReturn(orderResponse(1L, 5L));
 
-        checkoutService.checkout(1L, new CheckoutRequest("Addr", "SAVE10", "4111111111111111"), "key-1");
+        checkoutService.checkout(1L, "customer@example.com", new CheckoutRequest("Addr", "SAVE10", "4111111111111111"), "key-1");
 
         verify(couponService).redeem("SAVE10", 1L, new BigDecimal("45.00"));
     }
@@ -168,7 +168,7 @@ class CheckoutServiceImplTest {
         when(paymentService.capture(1L, new BigDecimal("59.00"), "4000000000000002"))
                 .thenReturn(new PaymentResult(5L, false, null));
 
-        assertThatThrownBy(() -> checkoutService.checkout(1L, new CheckoutRequest("Addr", null, "4000000000000002"), "key-1"))
+        assertThatThrownBy(() -> checkoutService.checkout(1L, "customer@example.com", new CheckoutRequest("Addr", null, "4000000000000002"), "key-1"))
                 .isInstanceOf(BusinessRuleException.class);
 
         verify(cartService, never()).clear(any());
@@ -184,7 +184,7 @@ class CheckoutServiceImplTest {
         when(inventoryService.reserve(anyList()))
                 .thenThrow(new InsufficientStockException(List.of(new ShortfallDetail(100L, 2, 0))));
 
-        assertThatThrownBy(() -> checkoutService.checkout(1L, new CheckoutRequest("Addr", null, "4111111111111111"), "key-1"))
+        assertThatThrownBy(() -> checkoutService.checkout(1L, "customer@example.com", new CheckoutRequest("Addr", null, "4111111111111111"), "key-1"))
                 .isInstanceOf(InsufficientStockException.class);
 
         verify(orderService, never()).createOrder(any());

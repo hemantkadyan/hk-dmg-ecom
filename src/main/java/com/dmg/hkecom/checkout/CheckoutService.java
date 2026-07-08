@@ -5,5 +5,5 @@ import com.dmg.hkecom.order.dto.OrderResponse;
 
 public interface CheckoutService {
 
-    OrderResponse checkout(Long customerId, CheckoutRequest request, String idempotencyKey);
+    OrderResponse checkout(Long customerId, String customerEmail, CheckoutRequest request, String idempotencyKey);
 }

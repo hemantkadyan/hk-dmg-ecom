@@ -90,11 +90,11 @@ the living scope contract and implementation tracker for the assignment.
 - [ ] `[A]` Full refund on pre-shipment cancellation; partial per-item refunds on returns
 
 ### Order Management Module (OMS)
-- [ ] `[R]` Strict lifecycle `placed → confirmed → packed → shipped → delivered → returned` with legal-transition enforcement
-- [ ] `[R]` Customer can track own orders
-- [ ] `[A]` Order status history table (transition, actor, timestamp)
-- [ ] `[A]` Customer: paginated order list + filter by status; order detail w/ price breakdown
-- [ ] `[A]` Admin: list/search all orders
+- [x] `[R]` Strict lifecycle `placed → confirmed → packed → shipped → delivered → returned` with legal-transition enforcement
+- [x] `[R]` Customer can track own orders
+- [x] `[A]` Order status history table (transition, actor, timestamp)
+- [x] `[A]` Customer: paginated order list + filter by status; order detail w/ price breakdown
+- [x] `[A]` Admin: list/search all orders
 - [ ] `[A]` Cancellation up to `packed`; releases reservation + auto-refunds if captured
 - [ ] `[A]` Returns sub-lifecycle `requested → approved/rejected → received → refunded`; 30-day window; partial returns; restock on receipt
 

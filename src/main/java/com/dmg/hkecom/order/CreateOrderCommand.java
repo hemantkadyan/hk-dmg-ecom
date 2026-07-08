@@ -5,6 +5,7 @@ import java.util.List;
 
 public record CreateOrderCommand(
         Long customerId,
+        String customerEmail,
         String idempotencyKey,
         String shippingAddress,
         List<CreateOrderItemCommand> items,
