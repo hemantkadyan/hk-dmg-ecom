@@ -103,6 +103,111 @@ rather than optimistic `@Version` columns — see README assumption 13's cross-r
 and the dedicated `fix(inventory)` commit for why the two don't mix safely with
 Hibernate's persistence-context caching.
 
+## System Walkthrough
+
+A visual, more narrative version of this section — with the same content as an
+interactive page — is also published as a Claude Artifact and as
+[`docs/hkecom-explainer-report.pdf`](docs/hkecom-explainer-report.pdf).
+
+### Three roles, one order
+
+Every order threads through three perspectives:
+
+**Customer**
+1. **Register & browse** — `POST /auth/register` self-serves a CUSTOMER account; catalog
+   browsing is public and cached, but live inventory is never part of that cache.
+2. **Build a cart** — adding a line is idempotent (repeats increment quantity); `GET
+   /cart` returns a full priced breakdown plus flags if stock or price changed since
+   the item was added.
+3. **Checkout, atomically** — `POST /checkout` with an `Idempotency-Key` header reserves
+   stock, captures payment, snapshots prices, redeems any coupon, and clears the cart in
+   one transaction; a decline or a stock shortfall rolls back all of it.
+4. **Track the order** — `GET /orders/{id}/history` shows the full transition trail;
+   fulfillment auto-confirms it within moments of checkout, off the request thread.
+5. **Cancel, or return** — cancel while `placed`/`confirmed` (auto-refunds); once
+   `delivered`, request a partial return within a 30-day window, pending admin approval.
+6. **Stay in the loop** — placement, every status change, and any refund each generate
+   an async notification (`GET /notifications`).
+
+**Warehouse Staff**
+1. **Own-warehouse queue** — admin-created, bound to one warehouse; every fulfillment
+   endpoint is scoped to that binding (`GET /fulfillment/warehouses/{ownId}/queue`).
+2. **Assignments appear automatically** — a confirmed order splits into one
+   `FulfillmentAssignment` per warehouse its stock was reserved from, created by an
+   async listener the instant checkout commits.
+3. **Pack → ship → deliver** — three sequential POSTs per assignment; shipping converts
+   a reservation into a real stock deduction and issues a mock tracking number.
+4. **The order waits for every warehouse** — on a split order, the customer-visible
+   status only advances once *every* assigned warehouse agrees.
+5. **Keep stock honest** — reason-coded adjustments append to a permanent ledger and
+   feed the audit trail.
+
+**Admin**
+1. **Shape the catalog** — categories, products/SKUs, tax classes, automatic discounts,
+   coupon codes — all cache-evicting on write, so a customer never sees a stale price.
+2. **Stand up warehouses** — create warehouses and staff; deactivation is blocked while
+   the warehouse still holds live stock.
+3. **Approve returns** — approve/reject a request, then mark it received (restock) and
+   refunded (proportional, discount-aware) as independent steps.
+4. **Watch the audit trail** — `GET /audit-log?entityType=&actorEmail=` surfaces every
+   order placement, status change, refund, and stock adjustment.
+
+### Order lifecycle: a strict state machine, not a status field
+
+Every transition is validated against an explicit legal-transition map
+(`OrderStatus.canTransitionTo`) and recorded in an append-only history table (actor,
+previous status, new status, timestamp):
+
+```
+PLACED ──▶ CONFIRMED ──▶ PACKED ──▶ SHIPPED ──▶ DELIVERED
+  │             │                                   │
+  └────────▶ CANCELLED                              └──▶ RETURNED
+```
+
+- **Happy path** is auto-confirmed by fulfillment routing, and only advances past
+  `PACKED`/`SHIPPED`/`DELIVERED` once *every* warehouse assignment for the order agrees
+  (assumption 20).
+- **CANCELLED** is customer- or admin-initiated, only legal before `packed` — releases
+  the reservation and auto-refunds (assumption 2).
+- **RETURNED** is only reached once every line across every return request on the order
+  has been refunded (assumption 30).
+
+### Async pipeline: checkout publishes, nothing downstream blocks it
+
+Placing an order, changing its status, processing a refund, or adjusting stock each
+publish a plain event through Spring's in-process `ApplicationEventPublisher`. Three
+independent listeners consume the same events — fulfillment routing, notifications, and
+audit logging — each `@Async` and gated to fire only `AFTER_COMMIT`, so a listener
+failure can never roll back the triggering transaction and the caller's response never
+waits on them:
+
+```
+checkout / order / payment / inventory
+        │
+        ├─ OrderPlacedEvent ─────────┐
+        ├─ OrderStatusChangedEvent ──┼──▶  Fulfillment routing
+        ├─ RefundProcessedEvent ─────┼──▶  Notifications
+        └─ StockAdjustedEvent ───────┴──▶  Audit trail
+```
+
+### Notable technical decisions
+
+- **Locking over versioning** — every concurrency-sensitive mutation takes a
+  `PESSIMISTIC_WRITE` row lock rather than an optimistic `@Version`; a concurrent-
+  checkout test against 2 units of stock with 5 competing requests proves exactly 2
+  succeed, every time.
+- **The staleness bug that testing caught** — mixing `@Version` with a pessimistic lock
+  let Hibernate return a stale entity even after the real DB lock was granted; fixed by
+  dropping the version column and force-refreshing on locked reads (see the dedicated
+  `fix(inventory)` commit).
+- **Fulfillment locks the whole order** — packing one warehouse's assignment locks
+  *every* assignment on that order, not just the one being touched, closing a race where
+  two staff transitioning different warehouses could each miss the other's completion
+  (assumption 23).
+- **Caching, deliberately scoped** — only Category and Product reads are cached, never
+  inventory availability; adding the cache surfaced its own shared-test-context bug,
+  fixed with an explicit cache-clear between test methods (assumption 34).
+
 ## API Summary
 
 All endpoints are under `/api/v1`. Full request/response schemas are in Swagger UI.
