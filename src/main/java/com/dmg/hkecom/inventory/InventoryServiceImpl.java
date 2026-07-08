@@ -1,6 +1,7 @@
 package com.dmg.hkecom.inventory;
 
 import com.dmg.hkecom.catalog.ProductService;
+import com.dmg.hkecom.common.event.StockAdjustedEvent;
 import com.dmg.hkecom.common.exception.BusinessRuleException;
 import com.dmg.hkecom.common.exception.NotFoundException;
 import com.dmg.hkecom.inventory.dto.InventoryItemResponse;
@@ -9,6 +10,7 @@ import com.dmg.hkecom.inventory.dto.StockAdjustmentRequest;
 import com.dmg.hkecom.warehouse.WarehouseService;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ class InventoryServiceImpl implements InventoryService {
     private final ProductService productService;
     private final WarehouseService warehouseService;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -53,6 +56,8 @@ class InventoryServiceImpl implements InventoryService {
             throw new BusinessRuleException("Concurrent stock initialization for this product/warehouse; please retry");
         }
         appendLedgerEntry(item.getId(), LedgerEntryType.ADJUSTMENT, request.quantityChange(), request.reason(), actorEmail);
+        eventPublisher.publishEvent(new StockAdjustedEvent(item.getId(), productId, warehouseId,
+                request.quantityChange(), request.reason(), actorEmail));
         return toResponse(item);
     }
 

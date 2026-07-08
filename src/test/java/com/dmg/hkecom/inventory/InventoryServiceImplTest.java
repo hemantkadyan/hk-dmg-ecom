@@ -2,6 +2,7 @@ package com.dmg.hkecom.inventory;
 
 import com.dmg.hkecom.catalog.ProductService;
 import com.dmg.hkecom.catalog.dto.ProductResponse;
+import com.dmg.hkecom.common.event.StockAdjustedEvent;
 import com.dmg.hkecom.common.exception.BusinessRuleException;
 import com.dmg.hkecom.common.exception.NotFoundException;
 import com.dmg.hkecom.inventory.dto.InventoryItemResponse;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.List;
@@ -42,12 +44,14 @@ class InventoryServiceImplTest {
     private WarehouseService warehouseService;
     @Mock
     private EntityManager entityManager;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private InventoryServiceImpl inventoryService;
 
     @BeforeEach
     void setUp() {
-        inventoryService = new InventoryServiceImpl(inventoryItemRepository, inventoryLedgerRepository, productService, warehouseService, entityManager);
+        inventoryService = new InventoryServiceImpl(inventoryItemRepository, inventoryLedgerRepository, productService, warehouseService, entityManager, eventPublisher);
     }
 
     private InventoryItem item(Long id, Long productId, Long warehouseId, int onHand, int reserved) {
@@ -65,6 +69,13 @@ class InventoryServiceImplTest {
         assertThat(response.onHand()).isEqualTo(50);
         assertThat(response.available()).isEqualTo(50);
         verify(inventoryLedgerRepository).save(any());
+
+        ArgumentCaptor<StockAdjustedEvent> eventCaptor = ArgumentCaptor.forClass(StockAdjustedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().productId()).isEqualTo(1L);
+        assertThat(eventCaptor.getValue().warehouseId()).isEqualTo(10L);
+        assertThat(eventCaptor.getValue().quantityChange()).isEqualTo(50);
+        assertThat(eventCaptor.getValue().actorEmail()).isEqualTo("admin@example.com");
     }
 
     @Test
