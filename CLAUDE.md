@@ -49,7 +49,7 @@ the living scope contract and implementation tracker for the assignment.
 - [x] `[A]` Admin CRUD for products and categories
 - [x] `[A]` Search/filter (name, category incl. subcategories, price range) + sort + pagination
 - [x] `[A]` Product soft-delete / active flag (historical orders keep references)
-- [ ] `[A]` SKU per product; availability derived live from cross-warehouse inventory
+- [x] `[A]` SKU per product; availability derived live from cross-warehouse inventory
 
 ### Cart Module
 - [x] `[R]` Customer cart (add / update qty / remove / view)
@@ -59,14 +59,14 @@ the living scope contract and implementation tracker for the assignment.
 - [x] `[A]` Clear-cart endpoint; per-line max-quantity limit
 
 ### Pricing & Promotion Module
-- [ ] `[R]` Discounts and taxes supported in model + services
+- [x] `[R]` Discounts and taxes supported in model + services
 - [x] `[A]` Percentage and flat-amount discount types
 - [x] `[A]` Automatic (product/category-level) and coupon-code (cart-level) discount scopes
 - [x] `[A]` Coupon rules: validity window, min order value, global + per-customer usage limits
 - [x] `[A]` Stacking policy: one coupon per order; automatic discounts best-of per item, no stacking
-- [ ] `[A]` Tax classes per category; tax computed on discounted subtotal
+- [x] `[A]` Tax classes per category; tax computed on discounted subtotal
 - [x] `[A]` Admin CRUD for discounts, coupons, tax rates
-- [ ] `[A]` Immutable pricing snapshot stored per order line
+- [x] `[A]` Immutable pricing snapshot stored per order line
 
 ### Checkout Orchestrator Module
 - [x] `[R]` Checkout atomically reflects cart + inventory + payment in one transaction
@@ -107,13 +107,15 @@ the living scope contract and implementation tracker for the assignment.
 ### Cross-Cutting
 - [x] `[R]` RBAC for admin/customer/warehouse staff
 - [x] `[R]` Input validation + consistent global error responses
-- [ ] `[R]` Unit + integration tests (embedded PostgreSQL) for core flows
-- [ ] `[R]` Async pipeline: fulfillment routing, notifications, audit logging off checkout thread
-- [ ] `[A]` In-app notification records (no real email) with a "my notifications" endpoint
-- [ ] `[A]` Async audit log: actor, action, entity, payload for significant writes
-- [ ] `[A]` Self-registration endpoint; seed data (admin, staff, customers, catalog, stock)
-- [ ] `[A]` OpenAPI/Swagger UI
-- [ ] `[A]` `/api/v1` prefix; single currency (INR); `BigDecimal` money everywhere
+- [x] `[R]` Unit + integration tests (embedded PostgreSQL) for core flows
+- [x] `[R]` Async pipeline: fulfillment routing, notifications, audit logging off checkout thread
+- [x] `[A]` In-app notification records (no real email) with a "my notifications" endpoint
+- [x] `[A]` Async audit log: actor, action, entity, payload for significant writes
+- [x] `[A]` Self-registration endpoint; seed data (admin, staff, customers, catalog, stock)
+- [x] `[A]` OpenAPI/Swagger UI
+- [x] `[A]` `/api/v1` prefix; single currency (INR); `BigDecimal` money everywhere
+- [x] `[A]` Caffeine caching for catalog reads (category/product), evicted on admin
+      catalog mutations; inventory availability never cached
 
 ### Explicitly Left Out (documented in README)
 Wishlist, product reviews, guest checkout, backorders/waitlists, multi-currency, real

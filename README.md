@@ -185,6 +185,53 @@ Documented as they are made, per the working agreement in CLAUDE.md.
     `REFUNDED` return does not count toward this — restocking and financial refund are
     deliberately separate steps (matching the plan's explicit 4-stage lifecycle), so an
     order isn't considered fully returned until the money actually moves.
+31. **Notifications and audit logging are separate consumers of the same event bus**:
+    rather than adding bespoke events for each cross-cutting concern, `OrderPlacedEvent`,
+    `OrderStatusChangedEvent`, `RefundProcessedEvent`, and `StockAdjustedEvent` (published
+    from `OrderServiceImpl.transition()`, `OrderCancellationServiceImpl`/`ReturnServiceImpl`
+    on refund, and `InventoryServiceImpl.adjustStock()` respectively) are each consumed
+    independently by `notification.NotificationEventListener` and
+    `audit.AuditEventListener` — both `@Async @TransactionalEventListener(AFTER_COMMIT)`,
+    same pattern as fulfillment routing. `OrderPlacedEvent` was extended with
+    `customerEmail` (threaded through from checkout) so both consumers can attribute an
+    actor without a second lookup.
+32. **Audit payload is a JSON string in a `TEXT` column, not `JSONB`**: significant writes
+    (order placed/transitioned, refund processed, stock adjusted) are recorded via
+    `AuditService.record(actorEmail, action, entityType, entityId, payload)`, where
+    `payload` is a small `Map<String,Object>` serialized with Jackson. A `TEXT` column
+    keeps the schema portable and simple; the assignment doesn't require querying inside
+    the payload, only filtering by `entityType`/`actorEmail`, which are their own indexed
+    columns. Catalog/discount/coupon CRUD mutations are intentionally *not* audited — they
+    aren't part of the checkout-triggered async pipeline the assignment calls out, and
+    adding events for every admin CRUD service would be scope creep beyond what's tested.
+33. **Caching is scoped to Category/Product catalog reads only**: `CacheConfig` wires a
+    Caffeine `CacheManager` (5-minute TTL, 1000-entry cap) over `CategoryService.get/
+    list/tree` and `ProductService.get/search`, evicted (`allEntries = true`) on every
+    admin create/update/delete/activate for that entity. Discount, Coupon, and TaxClass
+    reads are *not* cached (they're computed per-cart at pricing time, not "browsed" the
+    way catalog listings are), and — matching the explicit requirement — no inventory
+    read path is ever cached, so availability is always live.
+34. **A shared Caffeine cache across the whole test suite required an explicit test-only
+    fix**: `IntegrationTestBase` boots one shared `ApplicationContext` (and therefore one
+    singleton `CacheManager`) reused across every `@SpringBootTest` class, while Zonky
+    resets the embedded database (including auto-increment ids) between test *methods*.
+    Without clearing the cache, a `ProductResponse` cached under id=1 by one test would
+    leak into a completely unrelated test's fresh id=1 row. Fixed with a shared `@AfterEach`
+    in `IntegrationTestBase` that clears every named cache — a test-only concern; the
+    5-minute TTL is sufficient staleness protection in real deployments.
+35. **Seed data lives behind a dedicated `seed` Spring profile**, separate from the
+    `AdminAccountInitializer` that unconditionally guarantees an admin account exists.
+    `DataSeeder` is idempotent via a single marker-email existence check (`customer1@hkecom.local`)
+    and creates 2 warehouses, 2 warehouse-staff accounts, 2 customers, a 4-category tree,
+    3 products with stock in both warehouses, one automatic discount, and one coupon code
+    — enough to exercise every module end-to-end via Swagger UI without hand-crafting data.
+    It never activates under the `test` profile, so it can't interfere with any test's DB
+    state or idempotency assumptions.
+36. **Swagger UI and the OpenAPI JSON document are intentionally public** (`/swagger-ui/**`,
+    `/v3/api-docs/**` are `permitAll`) — they only describe the API's shape (paths, DTOs,
+    the bearer-auth scheme), not live data, so requiring authentication to *view the docs*
+    would be friction with no security benefit; every actual data endpoint still enforces
+    its own RBAC.
 
 ## Development log
 
