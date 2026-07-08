@@ -69,11 +69,11 @@ the living scope contract and implementation tracker for the assignment.
 - [ ] `[A]` Immutable pricing snapshot stored per order line
 
 ### Checkout Orchestrator Module
-- [ ] `[R]` Checkout atomically reflects cart + inventory + payment in one transaction
-- [ ] `[A]` Shipping address captured and snapshotted onto the order
-- [ ] `[A]` Idempotency-Key header on checkout to prevent duplicate orders on retry
-- [ ] `[A]` Failure semantics: 409 w/ per-item detail on insufficient stock; full rollback on payment decline
-- [ ] `[A]` Cart cleared only on successful order placement
+- [x] `[R]` Checkout atomically reflects cart + inventory + payment in one transaction
+- [x] `[A]` Shipping address captured and snapshotted onto the order
+- [x] `[A]` Idempotency-Key header on checkout to prevent duplicate orders on retry
+- [x] `[A]` Failure semantics: 409 w/ per-item detail on insufficient stock; full rollback on payment decline
+- [x] `[A]` Cart cleared only on successful order placement
 
 ### Inventory Module
 - [x] `[R]` Stock tracked per (product, warehouse); concurrency-safe, no oversell
@@ -84,9 +84,9 @@ the living scope contract and implementation tracker for the assignment.
 - [x] `[A]` Low-stock report endpoint (per-item threshold)
 
 ### Payment Module
-- [ ] `[R]` Payment processing at checkout; refunds supported
-- [ ] `[A]` Simulated gateway with deterministic decline trigger (e.g. magic card number)
-- [ ] `[A]` Payment lifecycle: `pending → captured/failed → refunded/partially_refunded`
+- [x] `[R]` Payment processing at checkout; refunds supported
+- [x] `[A]` Simulated gateway with deterministic decline trigger (e.g. magic card number)
+- [x] `[A]` Payment lifecycle: `pending → captured/failed → refunded/partially_refunded`
 - [ ] `[A]` Full refund on pre-shipment cancellation; partial per-item refunds on returns
 
 ### Order Management Module (OMS)

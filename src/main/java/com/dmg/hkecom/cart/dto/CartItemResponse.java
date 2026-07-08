@@ -7,6 +7,7 @@ import java.util.List;
 
 public record CartItemResponse(
         Long productId,
+        Long categoryId,
         String productName,
         String productSku,
         int quantity,

@@ -168,7 +168,7 @@ class CartServiceImpl implements CartService {
                 flags.add(CartLineFlag.OUT_OF_STOCK);
             }
 
-            itemResponses.add(new CartItemResponse(item.getProductId(), product.name(), product.sku(),
+            itemResponses.add(new CartItemResponse(item.getProductId(), product.categoryId(), product.name(), product.sku(),
                     item.getQuantity(), item.getPriceAtAdd(), product.price(), lineResult.lineSubtotal(),
                     lineResult.discountAmount(), lineResult.appliedDiscountName(), lineResult.taxAmount(),
                     lineResult.lineTotal(), flags));

@@ -15,6 +15,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -64,6 +65,11 @@ class ThrowingTestController {
     @GetMapping("/test/missing-param")
     String missingParam(@RequestParam String required) {
         return required;
+    }
+
+    @GetMapping("/test/missing-header")
+    String missingHeader(@RequestHeader("Idempotency-Key") String key) {
+        return key;
     }
 
     @GetMapping("/test/type-mismatch")

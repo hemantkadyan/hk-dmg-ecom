@@ -74,6 +74,19 @@ Documented as they are made, per the working agreement in CLAUDE.md.
     (`GET /api/v1/inventory/items/{id}/ledger`) is admin-only; warehouse staff can adjust
     stock and view the low-stock report for their own warehouse, but not the full
     movement history.
+18. **Checkout is fully atomic, including coupon redemption**: reserve → create order →
+    capture payment → redeem coupon → clear cart all happen in one `@Transactional`
+    method. If a coupon's usage limit is exhausted by a concurrent order between the
+    cart's pricing preview and this checkout's actual redemption, the *entire* checkout
+    rolls back (order, reservation, payment record) rather than silently completing
+    without the coupon — the priced breakdown the customer saw included the discount, so
+    completing without it would silently overcharge them. Same all-or-nothing rule
+    applies to a declined payment: nothing (order, reservation) survives the rollback,
+    so a declined attempt leaves no trace to retry against.
+19. **Order is a minimal foundation, not the full OMS**: this phase adds just enough
+    (entity, `PLACED` status, line-item + per-warehouse-allocation snapshot, idempotency
+    key) for Checkout to persist a placed order. The full lifecycle state machine,
+    transition enforcement, and customer/admin listing APIs land in a later commit.
 
 ## Development log
 

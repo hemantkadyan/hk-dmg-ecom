@@ -87,6 +87,13 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void missingHeaderMapsTo400() throws Exception {
+        mockMvc.perform(get("/test/missing-header"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MISSING_HEADER"));
+    }
+
+    @Test
     void typeMismatchMapsTo400() throws Exception {
         mockMvc.perform(get("/test/type-mismatch").param("count", "abc"))
                 .andExpect(status().isBadRequest())
