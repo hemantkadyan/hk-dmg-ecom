@@ -145,6 +145,46 @@ Documented as they are made, per the working agreement in CLAUDE.md.
     a further transition would just throw. This also sidesteps `CANCELLED` accidentally
     satisfying the ordinal-based "has everyone reached at least X" comparison used for
     the PACKED/SHIPPED/DELIVERED aggregation.
+27. **Returns are received/restocked as a single admin action, not a per-warehouse staff
+    queue like Fulfillment**: unlike shipping (where each warehouse's staff work their own
+    queue), a return's `receive` step restocks every returned line in one call. For each
+    returned product, the restock destination is the single warehouse holding the
+    *largest* original allocation for that product on the order (from
+    `OrderService.getWarehouseAllocations`) — not a precise reconstruction of a
+    multi-warehouse split shipment. This is a deliberate simplification: correctly
+    tracking partial restock-consumption *per warehouse* across multiple, independent
+    return requests on the same order would require persisting a warehouse split on each
+    `ReturnItem` and reconciling it against prior returns — real complexity for a rare
+    edge case (multi-warehouse *and* multiple partial returns for the same product). Total
+    on-hand stock is always correct; only the specific warehouse credited can be
+    approximate when a product's original shipment was split.
+28. **Proportional return refund is derived from each order line's own `lineTotal`, not
+    reproportioned against the order's coupon discount**: refund amount for a returned
+    quantity is `(lineTotal / orderedQuantity) * returnedQuantity`, where `lineTotal`
+    already reflects that line's automatic discount and tax (see the pricing engine).
+    A cart-level coupon discount is applied once, at the order-total level, and is not
+    clawed back or re-prorated per return line — a common, simple real-world policy (the
+    coupon savings aren't reduced by a partial return) and one that avoids needing to
+    reproportion a whole-order discount across arbitrary partial-return combinations.
+29. **A return's claimed quantity is reserved as soon as it's requested, not just once
+    approved**: `request()` validates `quantity ≤ ordered − alreadyClaimed`, where
+    `alreadyClaimed` sums quantities across every non-`REJECTED` return request for that
+    order/product (`REQUESTED`, `APPROVED`, `RECEIVED`, or `REFUNDED`). This stops two
+    pending return requests from jointly over-claiming the same purchased units while
+    either is still awaiting a decision; only a `REJECTED` return frees its claimed
+    quantity back up. This check is not concurrency-hardened with a pessimistic lock the
+    way checkout's inventory reservation is — two *simultaneous* return requests for the
+    same order/product could both pass validation in a narrow race. Returns are a
+    low-frequency, human-paced workflow (unlike checkout's contended hot path), so this
+    risk is accepted and documented rather than adding another locking layer.
+30. **An order transitions to `RETURNED` only once every line is refunded, checked fresh
+    after each individual return's `refund()` call**: since returns can be requested and
+    processed independently and partially, "fully returned" is computed by summing
+    `REFUNDED`-status return quantities per product across *all* of the order's return
+    requests, every time any one of them completes a refund. A `RECEIVED`-but-not-yet-
+    `REFUNDED` return does not count toward this — restocking and financial refund are
+    deliberately separate steps (matching the plan's explicit 4-stage lifecycle), so an
+    order isn't considered fully returned until the money actually moves.
 
 ## Development log
 

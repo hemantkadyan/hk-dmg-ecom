@@ -87,7 +87,7 @@ the living scope contract and implementation tracker for the assignment.
 - [x] `[R]` Payment processing at checkout; refunds supported
 - [x] `[A]` Simulated gateway with deterministic decline trigger (e.g. magic card number)
 - [x] `[A]` Payment lifecycle: `pending → captured/failed → refunded/partially_refunded`
-- [ ] `[A]` Full refund on pre-shipment cancellation; partial per-item refunds on returns
+- [x] `[A]` Full refund on pre-shipment cancellation; partial per-item refunds on returns
 
 ### Order Management Module (OMS)
 - [x] `[R]` Strict lifecycle `placed → confirmed → packed → shipped → delivered → returned` with legal-transition enforcement
@@ -96,7 +96,7 @@ the living scope contract and implementation tracker for the assignment.
 - [x] `[A]` Customer: paginated order list + filter by status; order detail w/ price breakdown
 - [x] `[A]` Admin: list/search all orders
 - [x] `[A]` Cancellation up to `packed`; releases reservation + auto-refunds if captured
-- [ ] `[A]` Returns sub-lifecycle `requested → approved/rejected → received → refunded`; 30-day window; partial returns; restock on receipt
+- [x] `[A]` Returns sub-lifecycle `requested → approved/rejected → received → refunded`; 30-day window; partial returns; restock on receipt
 
 ### Fulfillment Module
 - [x] `[R]` Warehouse staff update fulfillment status; routing runs async post-checkout
