@@ -6,7 +6,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -20,6 +19,12 @@ import java.time.Instant;
  * rather than JPA {@code @ManyToOne} references to Product/Warehouse — this keeps the
  * Inventory module decoupled from the Catalog/Warehouse entity classes at the ORM level
  * (referential integrity is still enforced by the DB-level FK constraints).
+ *
+ * <p>Deliberately has no {@code @Version} column: every mutation path already goes
+ * through a {@code PESSIMISTIC_WRITE} row lock, and combining that with optimistic
+ * versioning causes Hibernate to raise a spurious {@code ObjectOptimisticLockingFailureException}
+ * when the version-increment-on-lock-acquisition races a genuinely serialized concurrent
+ * writer — proven by a real concurrency test before this fix.
  */
 @Entity
 @Table(name = "inventory_items")
@@ -51,9 +56,6 @@ public class InventoryItem {
     @Column(name = "low_stock_threshold", nullable = false)
     @Builder.Default
     private int lowStockThreshold = 0;
-
-    @Version
-    private Long version;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @Builder.Default

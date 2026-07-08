@@ -9,6 +9,7 @@ import com.dmg.hkecom.inventory.dto.LedgerEntryResponse;
 import com.dmg.hkecom.inventory.dto.StockAdjustmentRequest;
 import com.dmg.hkecom.warehouse.WarehouseService;
 import com.dmg.hkecom.warehouse.dto.WarehouseResponse;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,12 +40,14 @@ class InventoryServiceImplTest {
     private ProductService productService;
     @Mock
     private WarehouseService warehouseService;
+    @Mock
+    private EntityManager entityManager;
 
     private InventoryServiceImpl inventoryService;
 
     @BeforeEach
     void setUp() {
-        inventoryService = new InventoryServiceImpl(inventoryItemRepository, inventoryLedgerRepository, productService, warehouseService);
+        inventoryService = new InventoryServiceImpl(inventoryItemRepository, inventoryLedgerRepository, productService, warehouseService, entityManager);
     }
 
     private InventoryItem item(Long id, Long productId, Long warehouseId, int onHand, int reserved) {

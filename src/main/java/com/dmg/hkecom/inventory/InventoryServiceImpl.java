@@ -7,6 +7,7 @@ import com.dmg.hkecom.inventory.dto.InventoryItemResponse;
 import com.dmg.hkecom.inventory.dto.LedgerEntryResponse;
 import com.dmg.hkecom.inventory.dto.StockAdjustmentRequest;
 import com.dmg.hkecom.warehouse.WarehouseService;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,7 @@ class InventoryServiceImpl implements InventoryService {
     private final InventoryLedgerRepository inventoryLedgerRepository;
     private final ProductService productService;
     private final WarehouseService warehouseService;
+    private final EntityManager entityManager;
 
     @Override
     @Transactional
@@ -34,6 +36,7 @@ class InventoryServiceImpl implements InventoryService {
         productService.get(productId);
 
         InventoryItem item = inventoryItemRepository.findByProductIdAndWarehouseIdForUpdate(productId, warehouseId)
+                .map(this::refreshed)
                 .orElseGet(() -> InventoryItem.builder().productId(productId).warehouseId(warehouseId).build());
 
         int newOnHand = item.getOnHand() + request.quantityChange();
@@ -93,7 +96,7 @@ class InventoryServiceImpl implements InventoryService {
         Map<Long, List<InventoryItem>> lockedItemsByProduct = new LinkedHashMap<>();
         List<ShortfallDetail> shortfalls = new ArrayList<>();
         for (ReservationRequestLine line : sortedLines) {
-            List<InventoryItem> items = inventoryItemRepository.findByProductIdForUpdate(line.productId());
+            List<InventoryItem> items = refreshedAll(inventoryItemRepository.findByProductIdForUpdate(line.productId()));
             lockedItemsByProduct.put(line.productId(), items);
             int totalAvailable = items.stream().mapToInt(i -> i.getOnHand() - i.getReserved()).sum();
             if (totalAvailable < line.quantity()) {
@@ -134,6 +137,7 @@ class InventoryServiceImpl implements InventoryService {
     public void release(List<ReservationAllocation> allocations) {
         for (ReservationAllocation allocation : allocations) {
             InventoryItem item = inventoryItemRepository.findByIdForUpdate(allocation.inventoryItemId())
+                    .map(this::refreshed)
                     .orElseThrow(() -> NotFoundException.of("InventoryItem", allocation.inventoryItemId()));
             item.setReserved(item.getReserved() - allocation.quantity());
             inventoryItemRepository.save(item);
@@ -146,12 +150,30 @@ class InventoryServiceImpl implements InventoryService {
     public void deductOnShip(List<ReservationAllocation> allocations) {
         for (ReservationAllocation allocation : allocations) {
             InventoryItem item = inventoryItemRepository.findByIdForUpdate(allocation.inventoryItemId())
+                    .map(this::refreshed)
                     .orElseThrow(() -> NotFoundException.of("InventoryItem", allocation.inventoryItemId()));
             item.setReserved(item.getReserved() - allocation.quantity());
             item.setOnHand(item.getOnHand() - allocation.quantity());
             inventoryItemRepository.save(item);
             appendLedgerEntry(item.getId(), LedgerEntryType.DEDUCT, -allocation.quantity(), "Shipped", null);
         }
+    }
+
+    // Callers (e.g. Checkout, which reads availability via CartService.view() before
+    // calling reserve() in the same transaction) may already have this exact row in
+    // Hibernate's persistence context from an earlier non-locking read. A locking query
+    // for an already-managed entity still acquires the DB lock, but Hibernate returns
+    // the cached Java instance as-is rather than re-hydrating its fields — so without an
+    // explicit refresh, onHand/reserved here would silently reflect stale, pre-lock
+    // values instead of the row's true state at the moment the lock was granted.
+    private InventoryItem refreshed(InventoryItem item) {
+        entityManager.refresh(item);
+        return item;
+    }
+
+    private List<InventoryItem> refreshedAll(List<InventoryItem> items) {
+        items.forEach(entityManager::refresh);
+        return items;
     }
 
     private void appendLedgerEntry(Long inventoryItemId, LedgerEntryType type, int quantityChange, String reason, String actorEmail) {
