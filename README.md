@@ -7,8 +7,132 @@ PostgreSQL. See [Agents.md](Agents.md) for the architecture & domain rules and
 [CLAUDE.md](CLAUDE.md) for the finalized feature scope and execution plan used to drive
 development.
 
-> This README is finalized incrementally as features land; setup, architecture, and API
-> documentation are completed in the final documentation commit.
+## Setup & Run
+
+**Prerequisites**: Java 21, a running PostgreSQL 14+ instance. No Docker required —
+integration tests use Zonky's embedded Postgres, and the app itself just needs a real
+Postgres to point at.
+
+```bash
+createdb hkecom                 # database name/user/pass default to hkecom/hkecom/hkecom
+./mvnw spring-boot:run
+```
+
+The app runs on `http://localhost:8080`. Flyway migrations apply automatically on
+startup. An admin account is always bootstrapped on first run (`AdminAccountInitializer`)
+from the `app.admin.*` properties below.
+
+**Configuration** (all overridable via environment variable, see `application.yml`):
+
+| Variable                     | Default                                             | Purpose                          |
+|-------------------------------|------------------------------------------------------|-----------------------------------|
+| `JWT_SECRET`                  | dev-only placeholder                                  | HS256 signing key                |
+| `JWT_EXPIRATION_MINUTES`      | `60`                                                   | Token lifetime                   |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_FULL_NAME` | `admin@hkecom.local` / `ChangeMe123!` / `System Administrator` | Bootstrap admin account |
+| `TAX_DEFAULT_RATE`            | `0.18`                                                 | Fallback tax rate (fraction, not %) |
+| `CART_MAX_QUANTITY_PER_LINE`  | `10`                                                    | Per-line cart quantity cap       |
+
+**Demo data**: run with the `seed` Spring profile active to get 2 warehouses, 2
+warehouse-staff accounts, 2 customers, a 4-category tree, 3 products with stock, one
+discount, and one coupon (`WELCOME10`) — see assumption 35. All seeded accounts use
+password `Password123!`.
+
+```bash
+SPRING_PROFILES_ACTIVE=seed ./mvnw spring-boot:run
+```
+
+**API docs**: Swagger UI is at `http://localhost:8080/swagger-ui/index.html` (public,
+no auth needed to view); use the "Authorize" button with a JWT from `/api/v1/auth/login`
+to try authenticated endpoints directly from the UI.
+
+## Architecture Overview
+
+Single Spring Boot process, internally partitioned into one-way-dependent modules (Java
+packages) — no module reaches into another's JPA entities or repositories, only its
+public service interface + DTOs (see Agents.md's Module Boundary Rules, and README
+assumption 13 for the specific InventoryItem/Discount/CategoryTaxAssignment decoupling
+pattern). Every layer follows Controller → Service (interface + impl) → Repository →
+Entity, with request/response DTOs as Java records.
+
+```
+                        ┌───────────┐      ┌────────────┐
+                        │   auth    │      │  security  │  (JWT issuance/validation, RBAC)
+                        └─────┬─────┘      └────────────┘
+                              │
+   ┌──────────┐        ┌──────▼─────┐        ┌───────────┐        ┌───────────┐
+   │ catalog  │◄───────┤    cart    │───────►│  pricing  │        │ warehouse │
+   │(category,│        └──────┬─────┘        │(tax/disc- │        └─────┬─────┘
+   │ product) │               │               │ ount/     │              │
+   └────┬─────┘               │               │ coupon)   │        ┌─────▼─────┐
+        │                     ▼               └─────┬─────┘        │ inventory │
+        │              ┌─────────────┐               │              │(stock,    │
+        └─────────────►│  checkout   │◄──────────────┘              │ ledger,   │
+                       │(orchestrator,│                              │ reserve)  │
+                       │ cancellation)│◄─────────────────────────────┴─────┬─────┘
+                       └──────┬──────┘                                    │
+                              │              ┌───────────┐                │
+                              ├─────────────► │  payment  │                │
+                              │               └───────────┘                │
+                              ▼                                            │
+                       ┌─────────────┐        ┌──────────────┐             │
+                       │    order    │◄───────┤ fulfillment  │◄────────────┘
+                       │ (lifecycle, │        │(routing, pack/│
+                       │  history)   │        │ ship/deliver) │
+                       └──────┬──────┘        └──────────────┘
+                              │
+                       ┌──────▼──────┐
+                       │   returns   │
+                       └─────────────┘
+
+     common.event (ApplicationEventPublisher, in-process event bus)
+              │  OrderPlacedEvent / OrderStatusChangedEvent /
+              │  RefundProcessedEvent / StockAdjustedEvent
+              ▼
+     ┌────────────────┐        ┌──────────┐
+     │  notification  │        │  audit   │   ← both @Async @TransactionalEventListener
+     └────────────────┘        └──────────┘     consumers, off the request thread
+```
+
+Cross-cutting: `common.error` (global exception handler + error contract),
+`common.cache` (Caffeine catalog caching), `common.async` (bounded executor for
+`@Async`), `common.config` (OpenAPI), `seed` (demo data, profile-guarded).
+
+Concurrency-sensitive mutations (inventory reserve/release/deduct, payment capture/
+refund, fulfillment assignment transitions) use `@Lock(PESSIMISTIC_WRITE)` row locks
+rather than optimistic `@Version` columns — see README assumption 13's cross-reference
+and the dedicated `fix(inventory)` commit for why the two don't mix safely with
+Hibernate's persistence-context caching.
+
+## API Summary
+
+All endpoints are under `/api/v1`. Full request/response schemas are in Swagger UI.
+
+| Module | Endpoint | Roles | Notes |
+|---|---|---|---|
+| Auth | `POST /auth/register`, `POST /auth/login` | public | JWT issuance |
+| Users | `GET /users/me`, `GET /users` | self / ADMIN | |
+| Categories | `GET /categories`, `GET /categories/tree`, `GET /categories/{id}` | public | browse |
+| Categories | `POST/PUT/DELETE /categories[/{id}]` | ADMIN | |
+| Products | `GET /products`, `GET /products/{id}`, `GET /products/{id}/availability` | public | search/filter/paginate; availability is live, never cached |
+| Products | `POST/PUT/DELETE /products[/{id}]`, `POST /products/{id}/activate` | ADMIN | |
+| Warehouses | `GET /warehouses`, `GET /warehouses/{id}` | ADMIN | |
+| Warehouses | `POST/PUT/DELETE /warehouses[/{id}]`, `POST /warehouses/{id}/activate`, `POST /warehouses/{id}/staff` | ADMIN | staff creation bound to warehouse |
+| Inventory | `POST /inventory/warehouses/{id}/products/{id}/adjust` | ADMIN / own-warehouse STAFF | reason-coded adjustment |
+| Inventory | `GET /inventory/warehouses/{id}/low-stock` | ADMIN / own-warehouse STAFF | |
+| Inventory | `GET /inventory/items/{id}/ledger` | ADMIN | append-only movement history |
+| Discounts | `GET/POST/PUT/DELETE /discounts[/{id}]` | ADMIN | |
+| Tax classes | `GET/POST/PUT/DELETE /tax-classes[/{id}]`, `PUT/DELETE /tax-classes/categories/{id}/assignment` | ADMIN | |
+| Coupons | `GET/POST/PUT/DELETE /coupons[/{id}]` | ADMIN | |
+| Cart | `GET /cart`, `POST /cart/items`, `PUT /cart/items/{productId}`, `DELETE /cart/items/{productId}`, `DELETE /cart` | CUSTOMER | own cart only; view returns full price breakdown + flags |
+| Checkout | `POST /checkout` | CUSTOMER | `Idempotency-Key` header required; atomic reserve+order+payment |
+| Orders | `GET /orders`, `GET /orders/{id}`, `GET /orders/{id}/history` | own / ADMIN | `GET /orders/admin` for all-orders |
+| Orders | `POST /orders/{id}/cancel` | own / ADMIN | only while `placed`/`confirmed` |
+| Returns | `POST/GET /orders/{orderId}/returns`, `GET /returns/{id}`, `GET /returns` | own / ADMIN | `GET /returns/admin` for all |
+| Returns | `POST /returns/{id}/approve\|reject\|receive\|refund` | ADMIN | |
+| Fulfillment | `GET /fulfillment/warehouses/{id}/queue` | ADMIN / own-warehouse STAFF | |
+| Fulfillment | `POST /fulfillment/warehouses/{id}/assignments/{id}/pack\|ship\|deliver` | ADMIN / own-warehouse STAFF | ship deducts stock + creates a shipment |
+| Notifications | `GET /notifications`, `POST /notifications/{id}/read` | CUSTOMER | own notifications only |
+| Audit log | `GET /audit-log?entityType=&actorEmail=` | ADMIN | |
 
 ## Assumptions
 
@@ -233,6 +357,47 @@ Documented as they are made, per the working agreement in CLAUDE.md.
     would be friction with no security benefit; every actual data endpoint still enforces
     its own RBAC.
 
+## Testing
+
+```bash
+./mvnw test      # unit + integration tests (Zonky embedded Postgres, no Docker needed)
+./mvnw verify    # same, plus the JaCoCo 100% line/branch/method coverage gate
+```
+
+Coverage report: `target/site/jacoco/index.html` after `verify`. The gate excludes only
+the Spring Boot bootstrap class and Lombok-generated code (`lombok.config` marks
+Lombok output so JaCoCo's `@Generated`-aware exclusion applies automatically).
+
+Test layout:
+- **Unit tests** (`*ServiceImplTest`, `*ListenerTest`): Mockito-mocked repositories/
+  collaborators, one test per branch — every legal/illegal state transition, every
+  validation failure, every RBAC guard edge case.
+- **Integration tests** (`*ControllerIntegrationTest`, `*IntegrationTest`): full
+  `@SpringBootTest` + MockMvc + Zonky embedded Postgres, database reset between test
+  methods (`IntegrationTestBase`). Cover end-to-end API flows, RBAC matrices, and
+  cross-module consistency (e.g. checkout → order → fulfillment → payment all agree).
+- **Concurrency tests**: real multi-threaded `ExecutorService` + paired
+  `CountDownLatch`s (a "ready" latch then a "go" latch) proving no-oversell on inventory
+  reservation, no-double-redemption on coupon usage limits, and idempotency-key race
+  safety on checkout — under genuine concurrent load, not simulated.
+
+## Skills & Tools Used
+
+Built with [Claude Code](https://claude.com/claude-code) driving the full implementation
+from a finalized `CLAUDE.md` execution plan:
+- **Plan mode** to lock in scope/architecture decisions (Spring Boot version, coverage
+  strategy, the ~25-commit vertical-slice breakdown) before writing code.
+- **Iterative phase-by-phase execution**, batching several commits' worth of code
+  between full `mvnw verify` runs (to avoid re-running the embedded-Postgres suite after
+  every file), then splitting the verified batch into separate, individually-described
+  commits.
+- **Persistent cross-session memory** (user preferences, standing feedback like the
+  batch-then-split workflow, and project-specific technical findings like the Hibernate
+  pessimistic-lock staleness bug) so later sessions could resume without re-deriving
+  context.
+- Direct file read/edit tools and `git`/`mvnw` via a sandboxed shell for all
+  implementation, testing, and commit work — no code was hand-written outside this loop.
+
 ## Development log
 
 1. Initialized an empty repo.
@@ -241,3 +406,7 @@ Documented as they are made, per the working agreement in CLAUDE.md.
 3. Finalized the feature scope (see CLAUDE.md "Finalized Feature Scope" checklist).
 4. Implementation proceeds as ~25 vertical feature-slice commits, each carrying its own
    tests under an enforced 100% line/branch/method JaCoCo gate.
+5. Cross-cutting batch (notifications, audit logging, Caffeine caching, OpenAPI/Swagger,
+   demo seed data) landed as four verified commits; see assumptions 31-36.
+6. Final documentation pass: this README, `docs/ai-development-notes.md` (development
+   methodology and prompt log), and the assignment PDF checked in under `docs/`.
