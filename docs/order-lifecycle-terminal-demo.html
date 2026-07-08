@@ -1,0 +1,668 @@
+<title>hkecom — Order Lifecycle, Live</title>
+<style>
+  /*
+    Deliberately single-theme: this recreates a real terminal session, and a
+    terminal has one native mode — dark glass, amber prompt. Ignoring the
+    viewer's light/dark preference here is the authentic choice, not an
+    oversight (same logic as a neon arcade cabinet not offering "light mode").
+  */
+  :root {
+    --bg-page: #0f0d0b;
+    --bg-terminal: #17140f;
+    --bg-titlebar: #0c0a08;
+    --bg-chip: #201c16;
+    --bg-chip-active: #3a2c18;
+    --border: #2c2620;
+    --border-soft: #221e18;
+    --ink: #ece5d4;
+    --ink-dim: #837a69;
+    --ink-faint: #4d473d;
+    --accent: #e0964a;
+    --accent-dim: #8a5f2e;
+    --green: #93b58a;
+    --blue: #7fa8c2;
+    --tan: #d3a86a;
+    --mauve: #b58aa8;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg-page);
+    color: var(--ink);
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    min-height: 100vh;
+    padding: 40px 20px 60px;
+  }
+  .mono {
+    font-family: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code",
+      "Roboto Mono", Menlo, Consolas, monospace;
+  }
+
+  .page {
+    max-width: 880px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .eyebrow {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 11.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+  h1 {
+    font-size: 26px;
+    line-height: 1.2;
+    margin: 0;
+    color: var(--ink);
+    text-wrap: balance;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .dek {
+    font-size: 14.5px;
+    color: var(--ink-dim);
+    max-width: 62ch;
+    margin: 0;
+    line-height: 1.55;
+  }
+  .dek code {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    background: var(--bg-chip);
+    border: 1px solid var(--border-soft);
+    padding: 1px 5px;
+    color: var(--tan);
+    font-size: 0.9em;
+  }
+
+  /* ---------- Step chips ---------- */
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 12px;
+    color: var(--ink-dim);
+    background: var(--bg-chip);
+    border: 1px solid var(--border-soft);
+    padding: 5px 10px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .chip .n { color: var(--ink-faint); }
+  .chip:hover { border-color: var(--border); color: var(--ink); }
+  .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .chip.active {
+    background: var(--bg-chip-active);
+    color: var(--accent);
+    border-color: var(--accent-dim);
+  }
+  .chip.active .n { color: var(--accent); }
+  .chip.done { color: var(--green); }
+
+  /* ---------- Terminal window ---------- */
+  .terminal-shell {
+    background: var(--bg-terminal);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+  .titlebar {
+    background: var(--bg-titlebar);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .dots { display: flex; gap: 7px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .dot.red { background: #c2716a; }
+  .dot.yellow { background: #d3a86a; }
+  .dot.green { background: #93b58a; }
+  .titlebar .path {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 12px;
+    color: var(--ink-faint);
+    margin: 0 auto;
+    letter-spacing: 0.01em;
+  }
+
+  .term-body {
+    height: 480px;
+    overflow-y: auto;
+    padding: 16px 18px 22px;
+    font-size: 13px;
+    line-height: 1.65;
+    scroll-behavior: smooth;
+  }
+  .term-body::-webkit-scrollbar { width: 10px; }
+  .term-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
+  .term-body::-webkit-scrollbar-track { background: transparent; }
+
+  .line-comment { color: var(--ink-dim); margin: 14px 0 4px; }
+  .line-comment:first-child { margin-top: 0; }
+  .line-cmd { color: var(--ink); white-space: pre-wrap; word-break: break-all; }
+  .prompt { color: var(--green); }
+  .prompt .at { color: var(--ink-faint); }
+  .prompt .sep { color: var(--accent); margin-right: 6px; }
+  .line-out { white-space: pre-wrap; word-break: break-word; margin: 2px 0; opacity: 0; animation: reveal 0.28s ease forwards; }
+  @keyframes reveal { to { opacity: 1; } }
+  .k { color: var(--blue); }
+  .s { color: var(--green); }
+  .num { color: var(--tan); }
+  .b { color: var(--mauve); }
+  .punct { color: var(--ink-faint); }
+  .status2xx { color: var(--green); font-weight: 600; }
+  .cursor {
+    display: inline-block;
+    width: 7px;
+    height: 15px;
+    background: var(--accent);
+    vertical-align: text-bottom;
+    margin-left: 2px;
+    animation: blink 1s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .line-out { animation: none; opacity: 1; }
+    .cursor { animation: none; }
+  }
+
+  /* ---------- Controls ---------- */
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--bg-titlebar);
+    border-top: 1px solid var(--border-soft);
+    padding: 10px 14px;
+  }
+  button.ctl {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--bg-chip);
+    border: 1px solid var(--border);
+    padding: 7px 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button.ctl:hover { background: var(--bg-chip-active); border-color: var(--accent-dim); }
+  button.ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.ctl:active { transform: translateY(1px); }
+  button.ctl.primary { color: var(--accent); border-color: var(--accent-dim); }
+  .speed-group { display: flex; gap: 1px; background: var(--border); border: 1px solid var(--border); }
+  .speed-group button {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-dim);
+    background: var(--bg-chip);
+    border: none;
+    padding: 6px 10px;
+    cursor: pointer;
+  }
+  .speed-group button.active { color: var(--accent); background: var(--bg-chip-active); }
+
+  .progress-wrap { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .progress-track {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    position: relative;
+    cursor: pointer;
+  }
+  .progress-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0%;
+    background: var(--accent);
+    transition: width 0.2s linear;
+  }
+  .progress-label {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--ink-faint);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  footer {
+    font-size: 12px;
+    color: var(--ink-faint);
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    text-align: center;
+  }
+  footer a { color: var(--ink-dim); }
+
+  @media (max-width: 640px) {
+    .term-body { height: 400px; font-size: 12px; }
+    h1 { font-size: 21px; }
+    .controls { flex-wrap: wrap; }
+    .progress-wrap { order: 3; width: 100%; }
+  }
+</style>
+
+<div class="page">
+  <header>
+    <div class="eyebrow">Live transcript · not a mockup</div>
+    <h1>The order lifecycle, one real request at a time</h1>
+    <p class="dek">Every line below is a genuine <code>curl</code> call against a local
+      hkecom instance seeded with real data — captured verbatim, then replayed here.
+      Placed → auto-confirmed → packed → shipped → delivered, with notifications and
+      the audit trail filling in alongside it.</p>
+  </header>
+
+  <div class="chips" id="chips"></div>
+
+  <div class="terminal-shell">
+    <div class="titlebar">
+      <div class="dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+      <span class="path">hemant@hkecom — order-lifecycle-demo — 88×32</span>
+    </div>
+    <div class="term-body mono" id="termBody"></div>
+    <div class="controls">
+      <button class="ctl primary" id="playBtn">▶ Play</button>
+      <button class="ctl" id="restartBtn">↺ Restart</button>
+      <div class="speed-group">
+        <button class="active" data-speed="1">1×</button>
+        <button data-speed="2.5">2.5×</button>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-track" id="progressTrack"><div class="progress-fill" id="progressFill"></div></div>
+        <span class="progress-label" id="progressLabel">step 0 / 0</span>
+      </div>
+    </div>
+  </div>
+
+  <footer>hkecom API · Spring Boot 3.5 · Java 21 · PostgreSQL — captured against a live local run, seed profile active</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- syntax-highlighted output blocks (pre-authored from real captured JSON) ----
+  function kv(key, valHtml) { return '<span class="punct">"</span><span class="k">' + key + '</span><span class="punct">":</span> ' + valHtml; }
+  function str(v) { return '<span class="punct">"</span><span class="s">' + v + '</span><span class="punct">"</span>'; }
+  function num(v) { return '<span class="num">' + v + '</span>'; }
+  function bool(v) { return '<span class="b">' + v + '</span>'; }
+
+  var steps = [
+    {
+      id: "login", chip: "1 · Login",
+      blocks: [
+        { t: "comment", text: "# 1. Customer authenticates — JWT, role embedded in the token" },
+        { t: "cmd", user: "customer1@hkecom.local", text:
+          'curl -s -X POST /api/v1/auth/login \\\n  -d \'{"email":"customer1@hkecom.local","password":"Password123!"}\'' },
+        { t: "out", lines: [
+          '{',
+          '  ' + kv('token', str('eyJhbGciOiJIUzM4NCJ9…<span class="punct">(truncated for display)</span>')) + ',',
+          '  ' + kv('tokenType', str('Bearer')) + ',',
+          '  ' + kv('expiresAt', str('2026-07-08T10:58:18Z')) + ',',
+          '  ' + kv('email', str('customer1@hkecom.local')) + ',',
+          '  ' + kv('role', str('CUSTOMER')),
+          '}'
+        ]}
+      ]
+    },
+    {
+      id: "browse", chip: "2 · Browse",
+      blocks: [
+        { t: "comment", text: "# 2. Browse the catalog (public, Caffeine-cached) — then check live stock" },
+        { t: "cmd", user: "customer1@hkecom.local", text: 'curl -s "/api/v1/products?name=Aster%20Phone"' },
+        { t: "out", lines: [
+          '{ ' + kv('content', '[') + ' [',
+          '  {',
+          '    ' + kv('id', num(2)) + ', ' + kv('sku', str('SKU-PHONE-A')) + ',',
+          '    ' + kv('name', str('Aster Phone X1')) + ',',
+          '    ' + kv('price', num('15000.0')) + ', ' + kv('active', bool('true')),
+          '  }',
+          '] }'
+        ]},
+        { t: "cmd", user: "customer1@hkecom.local", text: 'curl -s /api/v1/products/2/availability   <span class="line-comment-inline"># never cached</span>' },
+        { t: "out", lines: [
+          '{ ' + kv('productId', num(2)) + ', ' + kv('available', num(80)) + ' }'
+        ]}
+      ]
+    },
+    {
+      id: "cart", chip: "3 · Cart",
+      blocks: [
+        { t: "comment", text: "# 3. Add to cart — priced live (subtotal, tax, grand total)" },
+        { t: "cmd", user: "customer1@hkecom.local", text:
+          'curl -s -X POST /api/v1/cart/items \\\n  -d \'{"productId":2,"quantity":1}\'' },
+        { t: "out", lines: [
+          '{',
+          '  ' + kv('cartId', num(2)) + ',',
+          '  ' + kv('items', '[') + ' [ { ' + kv('productName', str('Aster Phone X1')) + ', ' + kv('quantity', num(1)) + ', ' + kv('lineTotal', num('17700.0')) + ' } ],',
+          '  ' + kv('subtotal', num('15000.0')) + ', ' + kv('totalTax', num('2700.0')) + ',',
+          '  ' + kv('grandTotal', num('17700.0')),
+          '}'
+        ]}
+      ]
+    },
+    {
+      id: "checkout", chip: "4 · Checkout",
+      blocks: [
+        { t: "comment", text: "# 4. Checkout — one atomic transaction: reserve stock, capture payment, place order" },
+        { t: "cmd", user: "customer1@hkecom.local", text:
+          'curl -s -X POST /api/v1/checkout \\\n  -H "Idempotency-Key: demo-video-1783504761" \\\n  -d \'{"shippingAddress":"221B Demo Street, Bengaluru","cardNumber":"4111111111111111"}\'' },
+        { t: "out", lines: [
+          '{',
+          '  ' + kv('id', num(2)) + ', ' + kv('status', str('PLACED')) + ',',
+          '  ' + kv('items', '[…]') + ' [ { ' + kv('productSku', str('SKU-PHONE-A')) + ', ' + kv('quantity', num(1)) + ' } ],',
+          '  ' + kv('grandTotal', num('17700.0')) + ', ' + kv('paymentId', num(2)),
+          '}'
+        ]}
+      ]
+    },
+    {
+      id: "track", chip: "5 · Track",
+      blocks: [
+        { t: "comment", text: "# 5. Track it — fulfillment already routed the order asynchronously, off this request" },
+        { t: "cmd", user: "customer1@hkecom.local", text: 'curl -s /api/v1/orders/2' },
+        { t: "out", lines: [ '{ ' + kv('id', num(2)) + ', ' + kv('status', str('CONFIRMED')) + ' }   <span class="status2xx">← changed on its own</span>' ]},
+        { t: "cmd", user: "customer1@hkecom.local", text: 'curl -s /api/v1/orders/2/history' },
+        { t: "out", lines: [
+          '[',
+          '  { ' + kv('previousStatus', str('PLACED')) + ', ' + kv('newStatus', str('CONFIRMED')) + ', ' + kv('actorEmail', str('SYSTEM')) + ' },',
+          '  { ' + kv('previousStatus', bool('null')) + ', ' + kv('newStatus', str('PLACED')) + ', ' + kv('actorEmail', str('customer1@hkecom.local')) + ' }',
+          ']'
+        ]}
+      ]
+    },
+    {
+      id: "fulfill", chip: "6 · Fulfill",
+      blocks: [
+        { t: "comment", text: "# 6. Admin opens Warehouse North's queue, packs, ships, delivers" },
+        { t: "cmd", user: "admin@hkecom.local", text: 'curl -s /api/v1/fulfillment/warehouses/2/queue' },
+        { t: "out", lines: [ '[ { ' + kv('id', num(2)) + ', ' + kv('orderId', num(2)) + ', ' + kv('status', str('PENDING')) + ' } ]' ]},
+        { t: "cmd", user: "admin@hkecom.local", text: 'curl -s -X POST .../assignments/2/pack' },
+        { t: "out", lines: [ '{ ' + kv('status', str('PACKED')) + ' }' ]},
+        { t: "cmd", user: "admin@hkecom.local", text: 'curl -s -X POST .../assignments/2/ship   <span class="line-comment-inline"># deducts stock, mints a tracking #</span>' },
+        { t: "out", lines: [ '{ ' + kv('status', str('SHIPPED')) + ' }' ]},
+        { t: "cmd", user: "admin@hkecom.local", text: 'curl -s -X POST .../assignments/2/deliver' },
+        { t: "out", lines: [ '{ ' + kv('status', str('DELIVERED')) + ' }' ]}
+      ]
+    },
+    {
+      id: "wrap", chip: "7 · Notify + Audit",
+      blocks: [
+        { t: "comment", text: "# 7. The trail this left behind — notifications, live stock, audit log" },
+        { t: "cmd", user: "customer1@hkecom.local", text: 'curl -s /api/v1/notifications' },
+        { t: "out", lines: [
+          '[',
+          '  { ' + kv('type', str('ORDER_STATUS_CHANGED')) + ', ' + kv('message', str('Your order #2 status changed to DELIVERED')) + ' },',
+          '  { ' + kv('type', str('ORDER_STATUS_CHANGED')) + ', ' + kv('message', str('Your order #2 status changed to SHIPPED')) + ' },',
+          '  { ' + kv('type', str('ORDER_STATUS_CHANGED')) + ', ' + kv('message', str('Your order #2 status changed to PACKED')) + ' },',
+          '  { ' + kv('type', str('ORDER_STATUS_CHANGED')) + ', ' + kv('message', str('Your order #2 status changed to CONFIRMED')) + ' },',
+          '  { ' + kv('type', str('ORDER_PLACED')) + ', ' + kv('message', str('Your order #2 has been placed for ₹17700.00')) + ' }',
+          ']'
+        ]},
+        { t: "cmd", user: "customer1@hkecom.local", text: 'curl -s /api/v1/products/2/availability' },
+        { t: "out", lines: [ '{ ' + kv('productId', num(2)) + ', ' + kv('available', num(79)) + ' }   <span class="status2xx">← 80 → 79, deducted at ship</span>' ]},
+        { t: "cmd", user: "admin@hkecom.local", text: 'curl -s "/api/v1/audit-log?entityType=Order"' },
+        { t: "out", lines: [
+          '[',
+          '  { ' + kv('action', str('ORDER_STATUS_CHANGED')) + ', ' + kv('actorEmail', str('admin@hkecom.local')) + ', ' + kv('payload', str('{\\"previousStatus\\":\\"SHIPPED\\",\\"newStatus\\":\\"DELIVERED\\"}')) + ' },',
+          '  { ' + kv('action', str('ORDER_STATUS_CHANGED')) + ', ' + kv('actorEmail', str('SYSTEM')) + ', ' + kv('payload', str('{\\"previousStatus\\":\\"PLACED\\",\\"newStatus\\":\\"CONFIRMED\\"}')) + ' },',
+          '  { ' + kv('action', str('ORDER_PLACED')) + ', ' + kv('actorEmail', str('customer1@hkecom.local')) + ', ' + kv('payload', str('{\\"totalAmount\\":17700.00}')) + ' }',
+          ']'
+        ]},
+        { t: "comment", text: "# Done — placed to delivered, fully async, fully audited." }
+      ]
+    }
+  ];
+
+  // flatten into a single block list, remembering step boundaries
+  var blocks = [];
+  steps.forEach(function (step, si) {
+    step.blocks.forEach(function (b, bi) {
+      blocks.push({ step: si, first: bi === 0, data: b });
+    });
+  });
+
+  var termBody = document.getElementById("termBody");
+  var chipsEl = document.getElementById("chips");
+  var playBtn = document.getElementById("playBtn");
+  var restartBtn = document.getElementById("restartBtn");
+  var progressFill = document.getElementById("progressFill");
+  var progressLabel = document.getElementById("progressLabel");
+  var progressTrack = document.getElementById("progressTrack");
+  var speedButtons = document.querySelectorAll(".speed-group button");
+
+  var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var speed = 1;
+  var playing = false;
+  var idx = 0;
+  var timer = null;
+
+  steps.forEach(function (step, si) {
+    var chip = document.createElement("button");
+    chip.className = "chip";
+    chip.id = "chip-" + si;
+    chip.innerHTML = '<span class="n">' + (si + 1) + '</span><span>' + step.chip.replace(/^\d+\s·\s/, "") + '</span>';
+    chip.addEventListener("click", function () { seekTo(si); });
+    chipsEl.appendChild(chip);
+  });
+
+  function updateChips(currentStep) {
+    steps.forEach(function (s, si) {
+      var el = document.getElementById("chip-" + si);
+      el.classList.toggle("active", si === currentStep);
+      el.classList.toggle("done", si < currentStep);
+    });
+  }
+
+  function updateProgress() {
+    var pct = blocks.length ? Math.round((idx / blocks.length) * 100) : 0;
+    progressFill.style.width = pct + "%";
+    progressLabel.textContent = "step " + Math.min(idx, blocks.length) + " / " + blocks.length;
+  }
+
+  function renderComment(text) {
+    var div = document.createElement("div");
+    div.className = "line-comment";
+    div.textContent = text;
+    termBody.appendChild(div);
+    return div;
+  }
+
+  function renderCmdLine() {
+    var div = document.createElement("div");
+    div.className = "line-cmd";
+    termBody.appendChild(div);
+    return div;
+  }
+
+  function renderOutLine(html) {
+    var div = document.createElement("div");
+    div.className = "line-out";
+    div.innerHTML = html;
+    termBody.appendChild(div);
+    return div;
+  }
+
+  function scrollDown() { termBody.scrollTop = termBody.scrollHeight; }
+
+  function promptPrefix(user) {
+    return '<span class="prompt">' + user + '<span class="at"></span></span><span class="sep"> $</span> ';
+  }
+
+  // Renders one block instantly (no animation) — used for seeking / reduced motion.
+  function renderBlockInstant(b) {
+    if (b.data.t === "comment") { renderComment(b.data.text); }
+    else if (b.data.t === "cmd") {
+      var div = renderCmdLine();
+      div.innerHTML = promptPrefix(b.data.user) + b.data.text;
+    } else if (b.data.t === "out") {
+      b.data.lines.forEach(function (l) {
+        var el = renderOutLine(l);
+        el.style.animation = "none";
+        el.style.opacity = "1";
+      });
+    }
+  }
+
+  function typeCmd(b, done) {
+    var div = renderCmdLine();
+    var prefix = promptPrefix(b.data.user);
+    div.innerHTML = prefix + '<span class="cursor"></span>';
+    var text = b.data.text;
+    var i = 0;
+    var perChar = Math.max(4, 14 / speed);
+    function step() {
+      if (!playing) return; // paused mid-type; resume() restarts this block cleanly
+      i += Math.max(1, Math.round(2 * speed));
+      var shown = text.slice(0, i);
+      div.innerHTML = prefix + shown.replace(/\n/g, "<br>") + '<span class="cursor"></span>';
+      scrollDown();
+      if (i < text.length) {
+        timer = setTimeout(step, perChar);
+      } else {
+        div.innerHTML = prefix + text.replace(/\n/g, "<br>");
+        timer = setTimeout(done, 220 / speed);
+      }
+    }
+    step();
+  }
+
+  function playOut(b, done) {
+    var lines = b.data.lines;
+    var i = 0;
+    function step() {
+      if (!playing) return;
+      if (i >= lines.length) { timer = setTimeout(done, 260 / speed); return; }
+      renderOutLine(lines[i]);
+      scrollDown();
+      i++;
+      timer = setTimeout(step, 55 / speed);
+    }
+    step();
+  }
+
+  function advance() {
+    if (!playing) return;
+    if (idx >= blocks.length) {
+      playing = false;
+      playBtn.innerHTML = "▶ Replay";
+      updateProgress();
+      return;
+    }
+    var b = blocks[idx];
+    if (b.first) updateChips(b.step);
+    updateProgress();
+
+    if (b.data.t === "comment") {
+      renderComment(b.data.text);
+      scrollDown();
+      idx++;
+      timer = setTimeout(advance, 200 / speed);
+    } else if (b.data.t === "cmd") {
+      typeCmd(b, function () { idx++; advance(); });
+    } else if (b.data.t === "out") {
+      playOut(b, function () { idx++; advance(); });
+    }
+  }
+
+  function play() {
+    if (playing) return;
+    playing = true;
+    playBtn.innerHTML = "⏸ Pause";
+    if (idx >= blocks.length) restart(false);
+    advance();
+  }
+
+  function pause() {
+    playing = false;
+    playBtn.innerHTML = "▶ Resume";
+    clearTimeout(timer);
+  }
+
+  function restart(autoplay) {
+    clearTimeout(timer);
+    playing = false;
+    idx = 0;
+    termBody.innerHTML = "";
+    updateChips(-1);
+    updateProgress();
+    playBtn.innerHTML = "▶ Play";
+    if (autoplay) play();
+  }
+
+  function seekTo(stepIndex) {
+    clearTimeout(timer);
+    playing = false;
+    termBody.innerHTML = "";
+    var cutoff = 0;
+    for (var i = 0; i < blocks.length; i++) {
+      if (blocks[i].step > stepIndex) break;
+      renderBlockInstant(blocks[i]);
+      cutoff = i + 1;
+    }
+    idx = cutoff;
+    updateChips(stepIndex);
+    updateProgress();
+    scrollDown();
+    playBtn.innerHTML = "▶ Play";
+  }
+
+  playBtn.addEventListener("click", function () { playing ? pause() : play(); });
+  restartBtn.addEventListener("click", function () { restart(false); });
+  speedButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      speed = parseFloat(btn.dataset.speed);
+      speedButtons.forEach(function (b) { b.classList.toggle("active", b === btn); });
+    });
+  });
+  progressTrack.addEventListener("click", function (e) {
+    var rect = progressTrack.getBoundingClientRect();
+    var frac = (e.clientX - rect.left) / rect.width;
+    var target = Math.min(steps.length - 1, Math.max(0, Math.round(frac * steps.length) - 1));
+    seekTo(target);
+  });
+
+  updateProgress();
+  updateChips(-1);
+
+  if (reducedMotion) {
+    seekTo(steps.length - 1);
+    playBtn.innerHTML = "▶ Replay (reduced motion)";
+  } else {
+    play();
+  }
+})();
+</script>

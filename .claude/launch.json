@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "hkecom",
-      "runtimeExecutable": "./mvnw",
+      "runtimeExecutable": "/Users/prateekroongta/Downloads/hkecom/mvnw",
       "runtimeArgs": ["spring-boot:run", "-Dspring-boot.run.profiles=seed"],
       "port": 8080
     }

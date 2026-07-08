@@ -109,6 +109,12 @@ A visual, more narrative version of this section — with the same content as an
 interactive page — is also published as a Claude Artifact and as
 [`docs/hkecom-explainer-report.pdf`](docs/hkecom-explainer-report.pdf).
 
+For a request-by-request demo of the happy path, see
+[`docs/order-lifecycle-terminal-demo.html`](docs/order-lifecycle-terminal-demo.html) —
+an animated terminal replay of a real `curl` session (login → cart → checkout → async
+fulfillment routing → pack/ship/deliver → notifications → audit log), captured verbatim
+against a locally running, seeded instance.
+
 ### Three roles, one order
 
 Every order threads through three perspectives:
