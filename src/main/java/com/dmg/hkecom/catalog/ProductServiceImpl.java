@@ -2,10 +2,14 @@ package com.dmg.hkecom.catalog;
 
 import com.dmg.hkecom.catalog.dto.ProductRequest;
 import com.dmg.hkecom.catalog.dto.ProductResponse;
+import com.dmg.hkecom.common.cache.CacheConfig;
 import com.dmg.hkecom.common.exception.BadRequestException;
 import com.dmg.hkecom.common.exception.ConflictException;
 import com.dmg.hkecom.common.exception.NotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +34,10 @@ class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.PRODUCT_BY_ID, allEntries = true),
+            @CacheEvict(value = CacheConfig.PRODUCT_SEARCH, allEntries = true)
+    })
     public ProductResponse create(ProductRequest request) {
         if (!categoryRepository.existsById(request.categoryId())) {
             throw NotFoundException.of("Category", request.categoryId());
@@ -51,6 +59,10 @@ class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.PRODUCT_BY_ID, allEntries = true),
+            @CacheEvict(value = CacheConfig.PRODUCT_SEARCH, allEntries = true)
+    })
     public ProductResponse update(Long id, ProductRequest request) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> NotFoundException.of("Product", id));
@@ -71,6 +83,10 @@ class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.PRODUCT_BY_ID, allEntries = true),
+            @CacheEvict(value = CacheConfig.PRODUCT_SEARCH, allEntries = true)
+    })
     public void delete(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> NotFoundException.of("Product", id));
@@ -80,6 +96,10 @@ class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.PRODUCT_BY_ID, allEntries = true),
+            @CacheEvict(value = CacheConfig.PRODUCT_SEARCH, allEntries = true)
+    })
     public void activate(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> NotFoundException.of("Product", id));
@@ -89,6 +109,7 @@ class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.PRODUCT_BY_ID, key = "#id")
     public ProductResponse get(Long id) {
         return productRepository.findById(id)
                 .map(this::toResponse)
@@ -97,6 +118,7 @@ class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(CacheConfig.PRODUCT_SEARCH)
     public Page<ProductResponse> search(String name, Long categoryId, BigDecimal minPrice, BigDecimal maxPrice, Pageable pageable) {
         assertValidSort(pageable);
         List<Long> categoryIds = categoryId != null ? categoryService.categoryAndDescendantIds(categoryId) : null;

@@ -5,6 +5,8 @@ import com.dmg.hkecom.catalog.Category;
 import com.dmg.hkecom.catalog.CategoryRepository;
 import com.dmg.hkecom.catalog.Product;
 import com.dmg.hkecom.catalog.ProductRepository;
+import com.dmg.hkecom.catalog.ProductService;
+import com.dmg.hkecom.catalog.dto.ProductRequest;
 import com.dmg.hkecom.inventory.InventoryItem;
 import com.dmg.hkecom.inventory.InventoryItemRepository;
 import com.dmg.hkecom.security.JwtService;
@@ -42,6 +44,8 @@ class CartControllerIntegrationTest extends IntegrationTestBase {
     private CategoryRepository categoryRepository;
     @Autowired
     private ProductRepository productRepository;
+    @Autowired
+    private ProductService productService;
     @Autowired
     private WarehouseRepository warehouseRepository;
     @Autowired
@@ -257,9 +261,9 @@ class CartControllerIntegrationTest extends IntegrationTestBase {
                                 """.formatted(product.getId())))
                 .andExpect(status().isOk());
 
-        Product updated = productRepository.findById(product.getId()).orElseThrow();
-        updated.setPrice(new BigDecimal("15.00"));
-        productRepository.save(updated);
+        Product existing = productRepository.findById(product.getId()).orElseThrow();
+        productService.update(product.getId(), new ProductRequest(existing.getSku(), existing.getName(),
+                existing.getDescription(), new BigDecimal("15.00"), existing.getCategory().getId()));
 
         mockMvc.perform(get("/api/v1/cart").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())

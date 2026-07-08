@@ -3,9 +3,13 @@ package com.dmg.hkecom.catalog;
 import com.dmg.hkecom.catalog.dto.CategoryRequest;
 import com.dmg.hkecom.catalog.dto.CategoryResponse;
 import com.dmg.hkecom.catalog.dto.CategoryTreeNode;
+import com.dmg.hkecom.common.cache.CacheConfig;
 import com.dmg.hkecom.common.exception.ConflictException;
 import com.dmg.hkecom.common.exception.NotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +32,11 @@ class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.CATEGORY_TREE, allEntries = true),
+            @CacheEvict(value = CacheConfig.CATEGORY_LIST, allEntries = true),
+            @CacheEvict(value = CacheConfig.CATEGORY_BY_ID, allEntries = true)
+    })
     public CategoryResponse create(CategoryRequest request) {
         assertParentIsValid(null, request.parentId());
         assertNameAvailable(null, request.parentId(), request.name());
@@ -42,6 +51,11 @@ class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.CATEGORY_TREE, allEntries = true),
+            @CacheEvict(value = CacheConfig.CATEGORY_LIST, allEntries = true),
+            @CacheEvict(value = CacheConfig.CATEGORY_BY_ID, allEntries = true)
+    })
     public CategoryResponse update(Long id, CategoryRequest request) {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> NotFoundException.of("Category", id));
@@ -57,6 +71,11 @@ class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.CATEGORY_TREE, allEntries = true),
+            @CacheEvict(value = CacheConfig.CATEGORY_LIST, allEntries = true),
+            @CacheEvict(value = CacheConfig.CATEGORY_BY_ID, allEntries = true)
+    })
     public void delete(Long id) {
         if (!categoryRepository.existsById(id)) {
             throw NotFoundException.of("Category", id);
@@ -72,6 +91,7 @@ class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.CATEGORY_BY_ID, key = "#id")
     public CategoryResponse get(Long id) {
         return categoryRepository.findById(id)
                 .map(this::toResponse)
@@ -80,12 +100,14 @@ class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.CATEGORY_LIST, key = "#pageable.toString()")
     public Page<CategoryResponse> list(Pageable pageable) {
         return categoryRepository.findAll(pageable).map(this::toResponse);
     }
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(CacheConfig.CATEGORY_TREE)
     public List<CategoryTreeNode> tree() {
         List<Category> all = categoryRepository.findAll();
         Map<Long, List<Category>> byParentId = new HashMap<>();
