@@ -18,7 +18,7 @@ public interface InventoryService {
 
     List<ReservationAllocation> reserve(List<ReservationRequestLine> lines);
 
-    void release(List<ReservationAllocation> allocations);
+    void release(List<InventoryAdjustmentLine> lines);
 
-    void deductOnShip(List<ReservationAllocation> allocations);
+    void deductOnShip(List<InventoryAdjustmentLine> lines);
 }

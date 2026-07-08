@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface OrderService {
 
@@ -25,4 +26,8 @@ public interface OrderService {
     Page<OrderResponse> listAll(OrderStatus statusFilter, Pageable pageable);
 
     List<OrderStatusHistoryResponse> history(Long orderId);
+
+    Set<Long> getWarehouseIdsForOrder(Long orderId);
+
+    List<WarehouseAllocationLine> getWarehouseAllocations(Long orderId, Long warehouseId);
 }

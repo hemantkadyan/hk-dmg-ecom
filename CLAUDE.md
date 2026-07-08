@@ -99,10 +99,10 @@ the living scope contract and implementation tracker for the assignment.
 - [ ] `[A]` Returns sub-lifecycle `requested → approved/rejected → received → refunded`; 30-day window; partial returns; restock on receipt
 
 ### Fulfillment Module
-- [ ] `[R]` Warehouse staff update fulfillment status; routing runs async post-checkout
-- [ ] `[A]` Routing assigns lines per inventory allocation; per-warehouse staff queue
-- [ ] `[A]` Warehouse staff scoped to their own warehouse's assignments
-- [ ] `[A]` Shipment record with mock tracking number at `shipped`
+- [x] `[R]` Warehouse staff update fulfillment status; routing runs async post-checkout
+- [x] `[A]` Routing assigns lines per inventory allocation; per-warehouse staff queue
+- [x] `[A]` Warehouse staff scoped to their own warehouse's assignments
+- [x] `[A]` Shipment record with mock tracking number at `shipped`
 
 ### Cross-Cutting
 - [x] `[R]` RBAC for admin/customer/warehouse staff

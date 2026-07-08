@@ -89,6 +89,37 @@ Documented as they are made, per the working agreement in CLAUDE.md.
     transition is recorded in an append-only `order_status_history` table (previous
     status, new status, actor email, timestamp) so a customer or admin can see the full
     trail, not just the current state.
+20. **Order status aggregates only when *all* fulfillment assignments reach that
+    status**: an order can split across warehouses (see assumption on multi-warehouse
+    allocation), so each warehouse gets its own `FulfillmentAssignment`
+    (`PENDING→PACKED→SHIPPED→DELIVERED`). The order only advances to `PACKED` once every
+    assignment for that order is `PACKED` (or further along), and likewise for `SHIPPED`/
+    `DELIVERED` — a single lagging warehouse holds back the whole order's visible status,
+    which reflects the real-world constraint that an order isn't "packed" until every box
+    is packed.
+21. **`OrderPlacedEvent` triggers fulfillment routing and auto-confirmation**: an
+    `@Async @TransactionalEventListener(AFTER_COMMIT)` listener creates one
+    `FulfillmentAssignment` per warehouse touched by the order's inventory allocation,
+    then transitions the order `PLACED→CONFIRMED` with actor `"SYSTEM"` — this runs after
+    the checkout transaction commits, off the request thread, per the assignment's async
+    pipeline requirement.
+22. **Fulfillment assignment/warehouse mismatch is a 404, not a 403**: the
+    `@warehouseAccessGuard.isOwnWarehouse` check on `/fulfillment/warehouses/{warehouseId}/...`
+    stops staff from acting outside their own warehouse, but if an admin (or the guard)
+    passes a `warehouseId` that doesn't actually own the given `assignmentId`, the service
+    treats that combination as not found rather than distinguishing "wrong warehouse"
+    from "unknown assignment" — simpler failure semantics, and the two cases are
+    indistinguishable from the caller's point of view anyway.
+23. **Transitioning one fulfillment assignment locks every assignment on that order**:
+    `pack`/`ship`/`deliver` take a `PESSIMISTIC_WRITE` lock across *all* of an order's
+    fulfillment assignments (not just the one being transitioned) before checking whether
+    "all assignments reached this status." Locking only the target row would let two
+    staff members transitioning different warehouse assignments of the same order race:
+    each could read the sibling set before the other's write commits and conclude
+    aggregation isn't complete, permanently missing the order-level transition. Locking
+    the whole sibling set serializes concurrent transitions on the same order, closing
+    that race — the same class of concurrency bug documented for inventory reservations,
+    applied here to fulfillment aggregation.
 
 ## Development log
 

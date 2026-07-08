@@ -226,9 +226,9 @@ class InventoryServiceImplTest {
     @Test
     void releaseDecrementsReservedAndAppendsLedgerEntry() {
         InventoryItem stock = item(1L, 1L, 10L, 20, 5);
-        when(inventoryItemRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(stock));
+        when(inventoryItemRepository.findByProductIdAndWarehouseIdForUpdate(1L, 10L)).thenReturn(Optional.of(stock));
 
-        inventoryService.release(List.of(new ReservationAllocation(1L, 1L, 10L, 5)));
+        inventoryService.release(List.of(new InventoryAdjustmentLine(1L, 10L, 5)));
 
         assertThat(stock.getReserved()).isEqualTo(0);
         ArgumentCaptor<InventoryLedgerEntry> captor = ArgumentCaptor.forClass(InventoryLedgerEntry.class);
@@ -237,19 +237,19 @@ class InventoryServiceImplTest {
     }
 
     @Test
-    void releaseRejectsUnknownAllocation() {
-        when(inventoryItemRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+    void releaseRejectsUnknownProductWarehouseCombination() {
+        when(inventoryItemRepository.findByProductIdAndWarehouseIdForUpdate(1L, 99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> inventoryService.release(List.of(new ReservationAllocation(99L, 1L, 10L, 5))))
+        assertThatThrownBy(() -> inventoryService.release(List.of(new InventoryAdjustmentLine(1L, 99L, 5))))
                 .isInstanceOf(NotFoundException.class);
     }
 
     @Test
     void deductOnShipDecrementsReservedAndOnHand() {
         InventoryItem stock = item(1L, 1L, 10L, 20, 5);
-        when(inventoryItemRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(stock));
+        when(inventoryItemRepository.findByProductIdAndWarehouseIdForUpdate(1L, 10L)).thenReturn(Optional.of(stock));
 
-        inventoryService.deductOnShip(List.of(new ReservationAllocation(1L, 1L, 10L, 5)));
+        inventoryService.deductOnShip(List.of(new InventoryAdjustmentLine(1L, 10L, 5)));
 
         assertThat(stock.getReserved()).isEqualTo(0);
         assertThat(stock.getOnHand()).isEqualTo(15);
@@ -259,10 +259,10 @@ class InventoryServiceImplTest {
     }
 
     @Test
-    void deductOnShipRejectsUnknownAllocation() {
-        when(inventoryItemRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+    void deductOnShipRejectsUnknownProductWarehouseCombination() {
+        when(inventoryItemRepository.findByProductIdAndWarehouseIdForUpdate(1L, 99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> inventoryService.deductOnShip(List.of(new ReservationAllocation(99L, 1L, 10L, 5))))
+        assertThatThrownBy(() -> inventoryService.deductOnShip(List.of(new InventoryAdjustmentLine(1L, 99L, 5))))
                 .isInstanceOf(NotFoundException.class);
     }
 }

@@ -20,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -239,4 +240,55 @@ class OrderServiceImplTest {
                 .isInstanceOf(NotFoundException.class);
     }
 
+    private Order orderWithAllocations() {
+        Order order = order(1L, OrderStatus.PLACED);
+        OrderItem itemA = OrderItem.builder().order(order).productId(100L).productName("Widget").productSku("SKU-A")
+                .quantity(5).unitPrice(BigDecimal.TEN).lineDiscount(BigDecimal.ZERO).lineTax(BigDecimal.ZERO)
+                .lineTotal(BigDecimal.TEN).build();
+        itemA.getAllocations().add(OrderItemAllocation.builder().orderItem(itemA).warehouseId(10L).quantity(2).build());
+        itemA.getAllocations().add(OrderItemAllocation.builder().orderItem(itemA).warehouseId(20L).quantity(3).build());
+        OrderItem itemB = OrderItem.builder().order(order).productId(200L).productName("Gadget").productSku("SKU-B")
+                .quantity(5).unitPrice(BigDecimal.TEN).lineDiscount(BigDecimal.ZERO).lineTax(BigDecimal.ZERO)
+                .lineTotal(BigDecimal.TEN).build();
+        itemB.getAllocations().add(OrderItemAllocation.builder().orderItem(itemB).warehouseId(10L).quantity(5).build());
+        order.getItems().add(itemA);
+        order.getItems().add(itemB);
+        return order;
+    }
+
+    @Test
+    void getWarehouseIdsForOrderReturnsDistinctWarehouseIdsAcrossAllItems() {
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(orderWithAllocations()));
+
+        Set<Long> warehouseIds = orderService.getWarehouseIdsForOrder(1L);
+
+        assertThat(warehouseIds).containsExactlyInAnyOrder(10L, 20L);
+    }
+
+    @Test
+    void getWarehouseIdsForOrderRejectsUnknownOrder() {
+        when(orderRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.getWarehouseIdsForOrder(99L))
+                .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void getWarehouseAllocationsReturnsOnlyLinesForRequestedWarehouse() {
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(orderWithAllocations()));
+
+        List<WarehouseAllocationLine> lines = orderService.getWarehouseAllocations(1L, 10L);
+
+        assertThat(lines).containsExactlyInAnyOrder(
+                new WarehouseAllocationLine(100L, 2),
+                new WarehouseAllocationLine(200L, 5));
+    }
+
+    @Test
+    void getWarehouseAllocationsRejectsUnknownOrder() {
+        when(orderRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.getWarehouseAllocations(99L, 10L))
+                .isInstanceOf(NotFoundException.class);
+    }
 }

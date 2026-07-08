@@ -134,28 +134,28 @@ class InventoryServiceImpl implements InventoryService {
 
     @Override
     @Transactional
-    public void release(List<ReservationAllocation> allocations) {
-        for (ReservationAllocation allocation : allocations) {
-            InventoryItem item = inventoryItemRepository.findByIdForUpdate(allocation.inventoryItemId())
+    public void release(List<InventoryAdjustmentLine> lines) {
+        for (InventoryAdjustmentLine line : lines) {
+            InventoryItem item = inventoryItemRepository.findByProductIdAndWarehouseIdForUpdate(line.productId(), line.warehouseId())
                     .map(this::refreshed)
-                    .orElseThrow(() -> NotFoundException.of("InventoryItem", allocation.inventoryItemId()));
-            item.setReserved(item.getReserved() - allocation.quantity());
+                    .orElseThrow(() -> NotFoundException.of("InventoryItem", line.productId() + "@" + line.warehouseId()));
+            item.setReserved(item.getReserved() - line.quantity());
             inventoryItemRepository.save(item);
-            appendLedgerEntry(item.getId(), LedgerEntryType.RELEASE, -allocation.quantity(), "Reservation released", null);
+            appendLedgerEntry(item.getId(), LedgerEntryType.RELEASE, -line.quantity(), "Reservation released", null);
         }
     }
 
     @Override
     @Transactional
-    public void deductOnShip(List<ReservationAllocation> allocations) {
-        for (ReservationAllocation allocation : allocations) {
-            InventoryItem item = inventoryItemRepository.findByIdForUpdate(allocation.inventoryItemId())
+    public void deductOnShip(List<InventoryAdjustmentLine> lines) {
+        for (InventoryAdjustmentLine line : lines) {
+            InventoryItem item = inventoryItemRepository.findByProductIdAndWarehouseIdForUpdate(line.productId(), line.warehouseId())
                     .map(this::refreshed)
-                    .orElseThrow(() -> NotFoundException.of("InventoryItem", allocation.inventoryItemId()));
-            item.setReserved(item.getReserved() - allocation.quantity());
-            item.setOnHand(item.getOnHand() - allocation.quantity());
+                    .orElseThrow(() -> NotFoundException.of("InventoryItem", line.productId() + "@" + line.warehouseId()));
+            item.setReserved(item.getReserved() - line.quantity());
+            item.setOnHand(item.getOnHand() - line.quantity());
             inventoryItemRepository.save(item);
-            appendLedgerEntry(item.getId(), LedgerEntryType.DEDUCT, -allocation.quantity(), "Shipped", null);
+            appendLedgerEntry(item.getId(), LedgerEntryType.DEDUCT, -line.quantity(), "Shipped", null);
         }
     }
 

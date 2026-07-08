@@ -13,8 +13,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -142,6 +145,33 @@ class OrderServiceImpl implements OrderService {
                 .map(h -> new OrderStatusHistoryResponse(h.getId(), h.getPreviousStatus(), h.getNewStatus(),
                         h.getActorEmail(), h.getTransitionedAt()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> getWarehouseIdsForOrder(Long orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> NotFoundException.of("Order", orderId));
+        return order.getItems().stream()
+                .flatMap(item -> item.getAllocations().stream())
+                .map(OrderItemAllocation::getWarehouseId)
+                .collect(Collectors.toSet());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<WarehouseAllocationLine> getWarehouseAllocations(Long orderId, Long warehouseId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> NotFoundException.of("Order", orderId));
+        List<WarehouseAllocationLine> lines = new ArrayList<>();
+        for (OrderItem item : order.getItems()) {
+            for (OrderItemAllocation allocation : item.getAllocations()) {
+                if (allocation.getWarehouseId().equals(warehouseId)) {
+                    lines.add(new WarehouseAllocationLine(item.getProductId(), allocation.getQuantity()));
+                }
+            }
+        }
+        return lines;
     }
 
     private OrderResponse toResponse(Order order) {

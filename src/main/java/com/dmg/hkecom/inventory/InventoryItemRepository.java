@@ -16,10 +16,6 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, Lo
     boolean existsByWarehouseIdAndOnHandGreaterThan(Long warehouseId, int onHand);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select i from InventoryItem i where i.id = :id")
-    Optional<InventoryItem> findByIdForUpdate(@Param("id") Long id);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from InventoryItem i where i.productId = :productId and i.warehouseId = :warehouseId")
     Optional<InventoryItem> findByProductIdAndWarehouseIdForUpdate(@Param("productId") Long productId,
                                                                     @Param("warehouseId") Long warehouseId);
