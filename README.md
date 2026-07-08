@@ -109,8 +109,10 @@ A visual, more narrative version of this section — with the same content as an
 interactive page — is also published as a Claude Artifact and as
 [`docs/hkecom-explainer-report.pdf`](docs/hkecom-explainer-report.pdf).
 
-For a request-by-request demo of the happy path, see
-[`docs/order-lifecycle-terminal-demo.html`](docs/order-lifecycle-terminal-demo.html) —
+For a request-by-request demo of the happy path, see the hosted, playable version —
+[claude.ai/code/artifact/1fec94d3-49b9-4ac7-8755-eac6a8c0d290](https://claude.ai/code/artifact/1fec94d3-49b9-4ac7-8755-eac6a8c0d290) —
+or the same file checked in at
+[`docs/order-lifecycle-terminal-demo.html`](docs/order-lifecycle-terminal-demo.html). It's
 an animated terminal replay of a real `curl` session (login → cart → checkout → async
 fulfillment routing → pack/ship/deliver → notifications → audit log), captured verbatim
 against a locally running, seeded instance.
