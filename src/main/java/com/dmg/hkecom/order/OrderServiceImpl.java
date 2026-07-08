@@ -1,5 +1,6 @@
 package com.dmg.hkecom.order;
 
+import com.dmg.hkecom.common.event.OrderStatusChangedEvent;
 import com.dmg.hkecom.common.exception.BusinessRuleException;
 import com.dmg.hkecom.common.exception.ConflictException;
 import com.dmg.hkecom.common.exception.NotFoundException;
@@ -7,6 +8,7 @@ import com.dmg.hkecom.order.dto.OrderItemResponse;
 import com.dmg.hkecom.order.dto.OrderResponse;
 import com.dmg.hkecom.order.dto.OrderStatusHistoryResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +27,7 @@ class OrderServiceImpl implements OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -112,6 +115,7 @@ class OrderServiceImpl implements OrderService {
                 .newStatus(newStatus)
                 .actorEmail(actorEmail)
                 .build());
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(orderId, order.getCustomerId(), previousStatus, newStatus, actorEmail));
         return toResponse(order);
     }
 

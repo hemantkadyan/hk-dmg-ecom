@@ -1,5 +1,6 @@
 package com.dmg.hkecom.order;
 
+import com.dmg.hkecom.common.event.OrderStatusChangedEvent;
 import com.dmg.hkecom.common.exception.BusinessRuleException;
 import com.dmg.hkecom.common.exception.ConflictException;
 import com.dmg.hkecom.common.exception.NotFoundException;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -36,12 +38,14 @@ class OrderServiceImplTest {
     private OrderRepository orderRepository;
     @Mock
     private OrderStatusHistoryRepository orderStatusHistoryRepository;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private OrderServiceImpl orderService;
 
     @BeforeEach
     void setUp() {
-        orderService = new OrderServiceImpl(orderRepository, orderStatusHistoryRepository);
+        orderService = new OrderServiceImpl(orderRepository, orderStatusHistoryRepository, eventPublisher);
     }
 
     private CreateOrderCommand command() {
@@ -146,6 +150,13 @@ class OrderServiceImplTest {
         assertThat(captor.getValue().getPreviousStatus()).isEqualTo(OrderStatus.PLACED);
         assertThat(captor.getValue().getNewStatus()).isEqualTo(OrderStatus.CONFIRMED);
         assertThat(captor.getValue().getActorEmail()).isEqualTo("staff@example.com");
+
+        ArgumentCaptor<OrderStatusChangedEvent> eventCaptor = ArgumentCaptor.forClass(OrderStatusChangedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().orderId()).isEqualTo(1L);
+        assertThat(eventCaptor.getValue().customerId()).isEqualTo(1L);
+        assertThat(eventCaptor.getValue().previousStatus()).isEqualTo(OrderStatus.PLACED);
+        assertThat(eventCaptor.getValue().newStatus()).isEqualTo(OrderStatus.CONFIRMED);
     }
 
     @Test

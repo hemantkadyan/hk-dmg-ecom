@@ -24,7 +24,7 @@ class AsyncEventInfrastructureTest extends IntegrationTestBase {
 
     @Test
     void listenerFiresAfterCommit() throws Exception {
-        OrderPlacedEvent event = new OrderPlacedEvent(1L, 2L, new BigDecimal("100.00"));
+        OrderPlacedEvent event = new OrderPlacedEvent(1L, 2L, "customer@example.com", new BigDecimal("100.00"));
 
         publishingService.publishAndCommit(event);
 
@@ -34,7 +34,7 @@ class AsyncEventInfrastructureTest extends IntegrationTestBase {
 
     @Test
     void listenerDoesNotFireAfterRollback() throws Exception {
-        OrderPlacedEvent event = new OrderPlacedEvent(1L, 2L, new BigDecimal("100.00"));
+        OrderPlacedEvent event = new OrderPlacedEvent(1L, 2L, "customer@example.com", new BigDecimal("100.00"));
 
         assertThatThrownBy(() -> publishingService.publishAndRollback(event))
                 .isInstanceOf(RuntimeException.class);

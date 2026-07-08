@@ -1,5 +1,6 @@
 package com.dmg.hkecom.checkout;
 
+import com.dmg.hkecom.common.event.RefundProcessedEvent;
 import com.dmg.hkecom.common.exception.BusinessRuleException;
 import com.dmg.hkecom.fulfillment.FulfillmentService;
 import com.dmg.hkecom.inventory.InventoryAdjustmentLine;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -39,12 +41,14 @@ class OrderCancellationServiceImplTest {
     private FulfillmentService fulfillmentService;
     @Mock
     private PaymentService paymentService;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private OrderCancellationServiceImpl cancellationService;
 
     @BeforeEach
     void setUp() {
-        cancellationService = new OrderCancellationServiceImpl(orderService, inventoryService, fulfillmentService, paymentService);
+        cancellationService = new OrderCancellationServiceImpl(orderService, inventoryService, fulfillmentService, paymentService, eventPublisher);
     }
 
     private OrderResponse response(Long paymentId, BigDecimal grandTotal) {
@@ -67,6 +71,13 @@ class OrderCancellationServiceImplTest {
         verify(inventoryService).release(captor.capture());
         assertThat(captor.getValue()).containsExactly(new InventoryAdjustmentLine(100L, 10L, 2));
         verify(paymentService).refund(55L, new BigDecimal("100.00"));
+
+        ArgumentCaptor<RefundProcessedEvent> eventCaptor = ArgumentCaptor.forClass(RefundProcessedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().paymentId()).isEqualTo(55L);
+        assertThat(eventCaptor.getValue().orderId()).isEqualTo(1L);
+        assertThat(eventCaptor.getValue().customerId()).isEqualTo(7L);
+        assertThat(eventCaptor.getValue().amount()).isEqualByComparingTo("100.00");
     }
 
     @Test

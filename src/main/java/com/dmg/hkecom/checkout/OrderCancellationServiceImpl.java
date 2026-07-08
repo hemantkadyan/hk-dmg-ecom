@@ -1,5 +1,6 @@
 package com.dmg.hkecom.checkout;
 
+import com.dmg.hkecom.common.event.RefundProcessedEvent;
 import com.dmg.hkecom.fulfillment.FulfillmentService;
 import com.dmg.hkecom.inventory.InventoryAdjustmentLine;
 import com.dmg.hkecom.inventory.InventoryService;
@@ -9,6 +10,7 @@ import com.dmg.hkecom.order.WarehouseAllocationLine;
 import com.dmg.hkecom.order.dto.OrderResponse;
 import com.dmg.hkecom.payment.PaymentService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +26,7 @@ class OrderCancellationServiceImpl implements OrderCancellationService {
     private final InventoryService inventoryService;
     private final FulfillmentService fulfillmentService;
     private final PaymentService paymentService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -48,6 +51,8 @@ class OrderCancellationServiceImpl implements OrderCancellationService {
 
         if (cancelled.paymentId() != null) {
             paymentService.refund(cancelled.paymentId(), cancelled.grandTotal());
+            eventPublisher.publishEvent(new RefundProcessedEvent(cancelled.paymentId(), orderId,
+                    cancelled.customerId(), cancelled.grandTotal(), actorEmail));
         }
 
         return cancelled;

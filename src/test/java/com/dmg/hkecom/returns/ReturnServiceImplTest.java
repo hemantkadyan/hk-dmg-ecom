@@ -1,5 +1,6 @@
 package com.dmg.hkecom.returns;
 
+import com.dmg.hkecom.common.event.RefundProcessedEvent;
 import com.dmg.hkecom.common.exception.BusinessRuleException;
 import com.dmg.hkecom.common.exception.NotFoundException;
 import com.dmg.hkecom.inventory.InventoryService;
@@ -17,8 +18,10 @@ import com.dmg.hkecom.returns.dto.ReturnRequestResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -49,12 +52,14 @@ class ReturnServiceImplTest {
     private InventoryService inventoryService;
     @Mock
     private PaymentService paymentService;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private ReturnServiceImpl returnService;
 
     @BeforeEach
     void setUp() {
-        returnService = new ReturnServiceImpl(returnRequestRepository, orderService, inventoryService, paymentService);
+        returnService = new ReturnServiceImpl(returnRequestRepository, orderService, inventoryService, paymentService, eventPublisher);
     }
 
     private OrderItemResponse item(Long productId, int quantity, BigDecimal lineTotal) {
@@ -278,6 +283,13 @@ class ReturnServiceImplTest {
         assertThat(response.refundAmount()).isEqualByComparingTo("20.00");
         verify(paymentService).refund(55L, new BigDecimal("20.00"));
         verify(orderService).transition(1L, OrderStatus.RETURNED, "admin@example.com");
+
+        ArgumentCaptor<RefundProcessedEvent> eventCaptor = ArgumentCaptor.forClass(RefundProcessedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().paymentId()).isEqualTo(55L);
+        assertThat(eventCaptor.getValue().orderId()).isEqualTo(1L);
+        assertThat(eventCaptor.getValue().customerId()).isEqualTo(7L);
+        assertThat(eventCaptor.getValue().amount()).isEqualByComparingTo("20.00");
     }
 
     @Test

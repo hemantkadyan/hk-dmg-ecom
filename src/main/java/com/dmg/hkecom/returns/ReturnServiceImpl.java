@@ -1,5 +1,6 @@
 package com.dmg.hkecom.returns;
 
+import com.dmg.hkecom.common.event.RefundProcessedEvent;
 import com.dmg.hkecom.common.exception.BusinessRuleException;
 import com.dmg.hkecom.common.exception.NotFoundException;
 import com.dmg.hkecom.inventory.InventoryService;
@@ -15,6 +16,7 @@ import com.dmg.hkecom.returns.dto.ReturnItemLine;
 import com.dmg.hkecom.returns.dto.ReturnItemResponse;
 import com.dmg.hkecom.returns.dto.ReturnRequestResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,7 @@ class ReturnServiceImpl implements ReturnService {
     private final OrderService orderService;
     private final InventoryService inventoryService;
     private final PaymentService paymentService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -138,6 +141,7 @@ class ReturnServiceImpl implements ReturnService {
             totalRefund = totalRefund.add(perUnit.multiply(BigDecimal.valueOf(item.getQuantity())));
         }
         paymentService.refund(order.paymentId(), totalRefund);
+        eventPublisher.publishEvent(new RefundProcessedEvent(order.paymentId(), order.id(), order.customerId(), totalRefund, actorEmail));
 
         returnRequest.setStatus(ReturnStatus.REFUNDED);
         returnRequest.setRefundAmount(totalRefund);

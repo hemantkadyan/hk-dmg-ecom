@@ -81,7 +81,7 @@ class CheckoutServiceImpl implements CheckoutService {
 
         cartService.clear(customerId);
 
-        eventPublisher.publishEvent(new OrderPlacedEvent(order.id(), customerId, cart.grandTotal()));
+        eventPublisher.publishEvent(new OrderPlacedEvent(order.id(), customerId, customerEmail, cart.grandTotal()));
 
         return order;
     }
